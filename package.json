@@ -13,6 +13,7 @@
     "node": ">=20"
   },
   "scripts": {
+    "postinstall": "node scripts/patch-word-extractor.js",
     "engines": "node scripts/fetch-engines.js",
     "start": "electron .",
     "test": "node --test \"test/unit/**/*.test.js\"",
