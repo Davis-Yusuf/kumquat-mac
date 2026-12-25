@@ -43,6 +43,12 @@ class R:
     def paths(self):
         return [l for l in self.out.split("\n") if l.startswith("/")]
 
+    @property
+    def said(self):
+        """The app's last line about a file (Chromium may log its own lines after it)."""
+        lines = [l for l in self.err.strip().splitlines() if l.startswith(W)]
+        return (lines or self.err.strip().splitlines() or [""])[-1]
+
     def msg(self):
         return "rc=%s%s %.0fs stderr=%r" % (self.rc, " TIMEOUT" if self.timed_out else "", self.secs, self.err.strip()[-300:])
 
@@ -357,7 +363,7 @@ def odd_inputs():
         p = fx(name, d)
         os.chmod(p, 0)
         r, _ = convert("unreadable (chmod 000) %s -> %s" % (name, to), to, [p], d, "fail")
-        last = (r.err.strip().splitlines() or [""])[-1]
+        last = r.said
         if r.rc == 1:
             check("  the message for unreadable %s says it cannot be read" % name, re.search(r"(?i)permission|cannot be read|allowed to (read|open)", last), last[-200:])
         os.chmod(p, 0o644)
@@ -949,7 +955,7 @@ def no_libreoffice():
             tag = "without LibreOffice (%s)" % ("Homebrew's soffice script left over" if stale else "nothing left of it")
             d = case_dir()
             r, _ = convert(tag + ": rtf -> pdf", "pdf", [fx("memo.rtf", d)], d, "fail")
-            last = (r.err.strip().splitlines() or [""])[-1]
+            last = r.said
             check("  the message says LibreOffice is needed", "LibreOffice is" in last or "install" in last.lower(), last[-250:], "NOTE")
             d = case_dir()
             convert(tag + ": rtf -> docx (Pandoc)", "docx", [fx("memo.rtf", d)], d)
@@ -1027,14 +1033,30 @@ def window_and_menu():
         check("usage error: %s" % what, r.rc != 0 and not r.timed_out and r.err.strip() != "", r.msg())
 
 
+def app_files():
+    found = {}
+    for base, dirs, files in os.walk(APP):
+        for n in files:
+            st = os.lstat(os.path.join(base, n))
+            found[os.path.relpath(os.path.join(base, n), APP)] = (st.st_size, st.st_mtime_ns)
+    return found
+
+
+installed = {}
+
+
 def signature(name):
     r = run(["codesign", "--verify", "--deep", "--strict", "--verbose=4", APP], 120)
-    check(name, r.rc == 0, r.msg())
-    odd = [l for l in r.err.splitlines() if re.match(r"file (added|modified|missing)", l)]
-    if odd:
-        print("     %d files differ from the signed app, for example:" % len(odd))
-        for l in odd[:8]:
-            print("     " + l)
+    check(name, r.rc == 0, (r.err.strip().splitlines() or [""])[-1])
+    now = app_files()
+    for what, names in (("added", sorted(set(now) - set(installed))), ("removed", sorted(set(installed) - set(now))),
+                        ("changed", sorted(k for k in now if k in installed and now[k] != installed[k]))):
+        if names:
+            print("     %d files %s in the app since it was installed, for example:" % (len(names), what))
+            for n in names[:6]:
+                print("       " + n)
+            where = sorted({os.path.dirname(n) for n in names})
+            print("     in %d folders, such as %s" % (len(where), ", ".join(where[:4])))
 
 
 def quarantine():
@@ -1050,6 +1072,7 @@ def quarantine():
 
 
 def main():
+    installed.update(app_files())
     signature("the installed app's signature is valid before anything has run")
     setup()
     r = run([BIN, "--engines"], 90)
