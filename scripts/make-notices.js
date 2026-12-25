@@ -7,7 +7,11 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const PINS = require('./engines.json');
+// The notices describe the package built on this machine: its engines and its npm packages.
+const PLATFORM = `${process.platform}-${process.arch}`;
+const PINS = require('./engines.json')[PLATFORM];
+if (!PINS) throw new Error(`No engines are pinned for ${PLATFORM} in scripts/engines.json`);
+const MAC = process.platform === 'darwin';
 const lock = require('../package-lock.json');
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
@@ -37,7 +41,9 @@ function pythonLicence({ name, version }) {
 }
 
 // What electron-builder leaves out of the package (package.json, build.files).
-const NOT_SHIPPED = /sharp-wasm32|@emnapi\/|(win32|darwin|android|linuxmusl|musl|arm64|linux-arm|ppc64|riscv64|s390x|wasm32|ia32|freebsd)/;
+const NOT_SHIPPED = MAC
+  ? /sharp-wasm32|@emnapi\/|(win32|android|linux|musl|darwin-x64|ppc64|riscv64|s390x|wasm32|ia32|freebsd)/
+  : /sharp-wasm32|@emnapi\/|(win32|darwin|android|linuxmusl|musl|arm64|linux-arm|ppc64|riscv64|s390x|wasm32|ia32|freebsd)/;
 
 function npmRows() {
   const rows = new Map();
@@ -68,7 +74,7 @@ Kumquat is licensed under the [GNU AGPL v3 or later](LICENSE). This file is writ
 ## Origin of the code
 
 The conversion code of Kumquat (\`src/features/conversion\`, \`src/shared\`, \`python\`) comes from
-[Pomelo](${gh}/zzvimalzz/pomelo), AGPL-3.0-or-later, and has been changed for Linux.
+[Pomelo](${gh}/zzvimalzz/pomelo), AGPL-3.0-or-later, and has been changed for Linux and macOS.
 
 ## Programs shipped with Kumquat
 
@@ -97,13 +103,13 @@ ${PINS.pythonPackages.map((p) => `| ${p.name} | ${p.version} | ${pythonLicence(p
 Some wheels carry other libraries: PyMuPDF holds MuPDF (AGPL-3.0, ${gh}/ArtifexSoftware/mupdf); pillow-heif holds libheif and libde265
 (LGPL-3.0, ${gh}/strukturag) and the x265 encoder (GPL-2.0-or-later, ${gh}/Multicorewareinc/x265); opencv-python-headless holds FFmpeg
 (LGPL-2.1-or-later, https://ffmpeg.org) and others listed in its \`LICENSE-3RD-PARTY.txt\`; Shapely holds GEOS (LGPL-2.1,
-${gh}/libgeos/geos); lxml holds libxml2 and libxslt (MIT); NumPy holds OpenBLAS (BSD-3-Clause) and the GCC runtime (GPL-3.0 with the GCC
-exception). RapidOCR's wheel holds the PP-OCR models of PaddleOCR (Apache-2.0, ${gh}/PaddlePaddle/PaddleOCR).
+${gh}/libgeos/geos); lxml holds libxml2 and libxslt (MIT); NumPy holds OpenBLAS (BSD-3-Clause)${MAC ? '.\n' : ` and the GCC runtime (GPL-3.0 with the GCC
+exception).`} RapidOCR's wheel holds the PP-OCR models of PaddleOCR (Apache-2.0, ${gh}/PaddlePaddle/PaddleOCR).
 
 ## npm packages (${rows.length})
 
-The production dependencies as packaged for x86_64 Linux. Each package's licence text is in its folder inside the app. libvips
-(\`@img/sharp-libvips-linux-x64\`) and \`libheif-js\` are LGPL; their source is at the linked repositories.
+The production dependencies as packaged for ${MAC ? 'Apple silicon macOS' : 'x86_64 Linux'}. Each package's licence text is in its folder inside the app. libvips
+(\`@img/sharp-libvips-${PLATFORM}\`) and \`libheif-js\` are LGPL; their source is at the linked repositories.
 
 | Package | Licence |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Building the packages
 
-x86_64 Linux only. Needs Node 22 or newer, `curl`, `tar` with xz support, and about 5 GB of free disk space.
+x86_64 Linux (below) and Apple silicon macOS ([macOS](#macos)). Each is built on its own platform. Needs Node 22 or newer, `curl`, `tar` with xz support, and about 5 GB of free disk space.
 
     npm ci
     npm run engines    # fills vendor/engines/ (about 0.9 GB); safe to run again
@@ -13,15 +13,37 @@ Electron and its packaging tools from GitHub on the first run.
 
 ## Bundled programs
 
-`scripts/engines.json` pins every download by URL and SHA-256, including each Python wheel; `scripts/fetch-engines.js`
-refuses a mismatch. To update one, change its version, URL and hash. A change to `python/requirements.txt` needs the
-matching wheels (all dependencies, manylinux_2_28 or older) in `pythonPackages`.
+`scripts/engines.json` pins every download by URL and SHA-256, including each Python wheel, once per platform
+(`linux-x64`, `darwin-arm64`); `scripts/fetch-engines.js` takes those of the machine it runs on and refuses a mismatch.
+To update one, change its version, URL and hash for both platforms. A change to `python/requirements.txt` needs the
+matching wheels (all dependencies) in both `pythonPackages` lists: manylinux_2_28 or older for Linux, arm64 or
+universal2 for macOS.
 
 CPython (python-build-standalone) publishes a `SHA256SUMS` file and PyPI publishes each wheel's hash; the pins equal those.
 No project checksum file was found for jellyfin-ffmpeg's portable build, 7-Zip or Pandoc: their pins record the file
-downloaded on 2026-12-24, so compare them with the digests on the GitHub release pages when updating.
+downloaded on 2026-12-24 (macOS: 2026-12-25), so compare them with the digests on the GitHub release pages when updating.
 
-The programs need glibc 2.28 or newer (7-Zip and Pandoc are static). There is no rpm target; building one needs `rpmbuild`.
+On Linux the programs need glibc 2.28 or newer (7-Zip and Pandoc are static). There is no rpm target; building one needs `rpmbuild`.
+
+## macOS
+
+Apple silicon (arm64) only, macOS 15 or newer (the bundled Pandoc and OpenCV need it). Build on a Mac with Node 22 or newer:
+
+    npm ci
+    npm run dist:mac   # dist/Kumquat-<version>-mac-arm64.dmg and .zip
+
+`THIRD_PARTY_NOTICES.md` is rewritten for the platform that builds, so do not commit the copy a Mac build leaves behind.
+
+The app is signed ad hoc (`identity: "-"`), without hardened runtime, and is not notarized. electron-builder skips signing
+in pull request builds unless `CSC_FOR_PULL_REQUEST=true`; an unsigned arm64 app does not start. macOS blocks a
+downloaded copy as coming from an unidentified developer (it may say the app is damaged). After dragging it to
+Applications, remove the quarantine mark once:
+
+    xattr -dr com.apple.quarantine /Applications/Kumquat.app
+
+Kumquat is listed under Finder's "Open With" for the files it converts, and never makes itself their default app.
+LibreOffice is not included; Office conversions need it in Applications. `build/icon-mac.png` is `assets/icon.svg` on a
+1024 px canvas with an 824 px rounded square behind it, as in Apple's icon grid.
 
 ## AppImage
 

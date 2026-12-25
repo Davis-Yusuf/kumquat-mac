@@ -5,7 +5,7 @@ Kumquat is licensed under the [GNU AGPL v3 or later](LICENSE). This file is writ
 ## Origin of the code
 
 The conversion code of Kumquat (`src/features/conversion`, `src/shared`, `python`) comes from
-[Pomelo](https://github.com/zzvimalzz/pomelo), AGPL-3.0-or-later, and has been changed for Linux.
+[Pomelo](https://github.com/zzvimalzz/pomelo), AGPL-3.0-or-later, and has been changed for Linux and macOS.
 
 ## Programs shipped with Kumquat
 

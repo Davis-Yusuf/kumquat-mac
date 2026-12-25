@@ -2,7 +2,7 @@
   "name": "kumquat",
   "productName": "Kumquat",
   "version": "0.1.0",
-  "description": "Offline file converter for Linux and KDE Plasma",
+  "description": "Offline file converter for Linux and macOS",
   "license": "AGPL-3.0-or-later",
   "private": true,
   "main": "src/app/main.js",
@@ -17,7 +17,8 @@
     "start": "electron .",
     "test": "node --test \"test/unit/**/*.test.js\"",
     "notices": "node scripts/make-notices.js",
-    "dist": "npm run engines && npm run notices && node scripts/make-servicemenus.js && electron-builder --linux --x64 --publish never"
+    "dist": "npm run engines && npm run notices && node scripts/make-servicemenus.js && electron-builder --linux --x64 --publish never",
+    "dist:mac": "npm run engines && npm run notices && electron-builder --mac --arm64 --publish never"
   },
   "devDependencies": {
     "electron": "45.8.2",
@@ -77,9 +78,6 @@
       "!**/*.{pyc,map,md,markdown,ts,mts,cts}",
       "THIRD_PARTY_NOTICES.md",
       "!**/node_modules/@img/sharp-wasm32/**",
-      "!**/node_modules/@img/*{win32,darwin,linuxmusl,arm}*/**",
-      "!**/node_modules/@napi-rs/canvas-{win32,darwin,android,linux-arm}*/**",
-      "!**/node_modules/@napi-rs/canvas-linux-*-musl/**",
       "THIRD_PARTY_NOTICES.md"
     ],
     "asarUnpack": [
@@ -113,7 +111,12 @@
           "StartupWMClass": "kumquat",
           "InitialPreference": "0"
         }
-      }
+      },
+      "files": [
+        "!**/node_modules/@img/*{win32,darwin,linuxmusl,arm}*/**",
+        "!**/node_modules/@napi-rs/canvas-{win32,darwin,android,linux-arm}*/**",
+        "!**/node_modules/@napi-rs/canvas-linux-*-musl/**"
+      ]
     },
     "deb": {
       "packageName": "kumquat",
@@ -140,6 +143,192 @@
         "libreoffice-calc",
         "libreoffice-impress"
       ]
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "icon": "build/icon-mac.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "notarize": false,
+      "signIgnore": [
+        "\\.pyc$"
+      ],
+      "minimumSystemVersion": "15.0",
+      "darkModeSupport": true,
+      "artifactName": "Kumquat-${version}-mac-${arch}.${ext}",
+      "files": [
+        "!**/node_modules/@img/*{win32,linux}*/**",
+        "!**/node_modules/@img/*darwin-x64/**",
+        "!**/node_modules/@napi-rs/canvas-{win32,linux,android,darwin-x64,darwin-universal}*/**"
+      ],
+      "fileAssociations": [
+        {
+          "ext": [
+            "docx",
+            "doc",
+            "rtf",
+            "odt",
+            "txt",
+            "md",
+            "html",
+            "epub",
+            "htm",
+            "markdown",
+            "docm",
+            "text"
+          ],
+          "name": "Document",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "pdf"
+          ],
+          "name": "PDF document",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "xlsx",
+            "xls",
+            "ods",
+            "csv",
+            "tsv",
+            "xlsm"
+          ],
+          "name": "Spreadsheet",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "pptx",
+            "ppt",
+            "pptm"
+          ],
+          "name": "Presentation",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "png",
+            "jpg",
+            "webp",
+            "bmp",
+            "gif",
+            "tiff",
+            "avif",
+            "heic",
+            "svg",
+            "jpeg",
+            "tif",
+            "heif"
+          ],
+          "name": "Image",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "srt",
+            "vtt"
+          ],
+          "name": "Subtitles",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "zip",
+            "7z",
+            "tar",
+            "gz",
+            "rar",
+            "tgz"
+          ],
+          "name": "Archive",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "mp4",
+            "mov",
+            "mkv",
+            "webm",
+            "avi",
+            "wmv",
+            "m4v",
+            "mpg",
+            "flv",
+            "mpeg",
+            "3gp"
+          ],
+          "name": "Video",
+          "role": "Viewer",
+          "rank": "Alternate"
+        },
+        {
+          "ext": [
+            "mp3",
+            "wav",
+            "ogg",
+            "m4a",
+            "flac",
+            "opus",
+            "aiff",
+            "wma",
+            "aac",
+            "aif",
+            "oga"
+          ],
+          "name": "Audio",
+          "role": "Viewer",
+          "rank": "Alternate"
+        }
+      ],
+      "extendInfo": {
+        "NSDesktopFolderUsageDescription": "Kumquat reads the files you choose on your Desktop and saves the converted files there.",
+        "NSDocumentsFolderUsageDescription": "Kumquat reads the files you choose in your Documents folder and saves the converted files there.",
+        "NSDownloadsFolderUsageDescription": "Kumquat reads the files you choose in your Downloads folder and saves the converted files there.",
+        "NSRemovableVolumesUsageDescription": "Kumquat reads the files you choose on removable drives and saves the converted files there."
+      }
+    },
+    "dmg": {
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "window": {
+        "width": 540,
+        "height": 380
+      }
     }
   }
 }

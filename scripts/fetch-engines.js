@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Fills vendor/engines/ with the helper programs Kumquat ships: ffmpeg, ffprobe, 7zz, pandoc and a relocatable Python with
-// the packages of python/requirements.txt. Every download is pinned in engines.json by URL and SHA-256; a mismatch aborts.
+// the packages of python/requirements.txt. Every download is pinned in
+// engines.json, per platform, by URL and SHA-256; a mismatch aborts.
 // Safe to run again: it does nothing when vendor/engines matches the pins, and downloads are kept in vendor/cache/.
 //   node scripts/fetch-engines.js [--force]
 'use strict';
@@ -12,7 +13,9 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const PINS_FILE = path.join(__dirname, 'engines.json');
-const PINS = JSON.parse(fs.readFileSync(PINS_FILE, 'utf8'));
+// engines.json has one set of pins per platform; the engines are the ones for the machine this runs on.
+const PLATFORM = `${process.platform}-${process.arch}`;
+const PINS = JSON.parse(fs.readFileSync(PINS_FILE, 'utf8'))[PLATFORM];
 const CACHE = path.join(ROOT, 'vendor', 'cache');
 const OUT = path.join(ROOT, 'vendor', 'engines');
 const WORK = path.join(ROOT, 'vendor', 'engines.partial');
@@ -23,8 +26,8 @@ const say = (text) => console.log(`fetch-engines: ${text}`);
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const run = (command, args, options = {}) => execFileSync(command, args, { stdio: ['ignore', 'inherit', 'inherit'], ...options });
 
-// Changes to the pins, the package list or this script rebuild the folder.
-const stampText = () => crypto.createHash('sha256').update([PINS_FILE, REQUIREMENTS, __filename].map(sha256).join()).digest('hex');
+// Changes to the pins, the package list or this script rebuild the folder, and so does a folder left from another platform.
+const stampText = () => `${PLATFORM} ${crypto.createHash('sha256').update([PINS_FILE, REQUIREMENTS, __filename].map(sha256).join()).digest('hex')}`;
 
 // The wheels are pinned one by one, so requirements.txt is only the list they must agree with.
 function checkRequirements() {
@@ -76,12 +79,14 @@ function installPrograms() {
   for (const name of ['ffmpeg', 'ffprobe']) place(path.join(ffmpeg, name), path.join(bin, name));
   place(path.join(ROOT, 'build', 'licenses', 'GPL-3.0.txt'), path.join(licences, 'ffmpeg-GPL-3.0.txt'), 0o644);
 
-  // 7zzs is the statically linked build; the app looks for the name 7zz.
-  const seven = unpack(download(PINS.sevenZip), '7zzs', 'License.txt');
-  place(path.join(seven, '7zzs'), path.join(bin, '7zz'));
+  // The app looks for the name 7zz. On Linux that is 7zzs, the statically linked build; the Mac archive has only 7zz.
+  const sevenName = process.platform === 'linux' ? '7zzs' : '7zz';
+  const seven = unpack(download(PINS.sevenZip), sevenName, 'License.txt');
+  place(path.join(seven, sevenName), path.join(bin, '7zz'));
   place(path.join(seven, 'License.txt'), path.join(licences, '7-Zip.txt'), 0o644);
 
-  const top = `pandoc-${PINS.pandoc.version}`;
+  // The Mac download is a zip (bsdtar, the tar of macOS, reads those) whose folder also names the processor.
+  const top = `pandoc-${PINS.pandoc.version}${process.platform === 'darwin' ? '-arm64' : ''}`;
   const pandoc = unpack(download(PINS.pandoc), `${top}/bin/pandoc`);
   place(path.join(pandoc, top, 'bin', 'pandoc'), path.join(bin, 'pandoc'));
   place(path.join(ROOT, 'build', 'licenses', 'GPL-2.0.txt'), path.join(licences, 'pandoc-GPL-2.0.txt'), 0o644);
@@ -133,8 +138,8 @@ function installPython() {
   run(exe, ['-I', '-m', 'pip', '--isolated', 'check', '--disable-pip-version-check']);
 
   prunePython(python);
-  // Compiled ahead because an AppImage is read-only. The checksum mode keeps the files valid after copying, and -s keeps
-  // the build machine's paths out of them.
+  // Compiled ahead because an AppImage is read-only and writing into a signed Mac app would break its signature. The
+  // checksum mode keeps the files valid after copying, and -s keeps the build machine's paths out of them.
   run(exe, ['-I', '-m', 'compileall', '-q', '-j', '0', '--invalidation-mode', 'unchecked-hash', '-s', python,
     '-x', 'olefile2\\.py$', path.join(python, 'lib')]);             // olefile2.py is Python 2 code that nothing imports
 
@@ -156,7 +161,7 @@ function check(dir) {
 }
 
 function main() {
-  if (process.platform !== 'linux' || process.arch !== 'x64') throw new Error('The pinned engines are for x86_64 Linux only');
+  if (!PINS) throw new Error(`No engines are pinned for ${PLATFORM}; scripts/engines.json has x86_64 Linux (linux-x64) and Apple silicon macOS (darwin-arm64)`);
   checkRequirements();
   const stamp = path.join(OUT, 'stamp');
   const programs = ['bin/ffmpeg', 'bin/ffprobe', 'bin/7zz', 'bin/pandoc', 'python/bin/python3'];
