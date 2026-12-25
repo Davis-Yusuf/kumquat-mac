@@ -63,11 +63,13 @@ function mergeUtis(table, exts, answers) {
   return merged;
 }
 
-const ASK_TYPES = `ObjC.import('UniformTypeIdentifiers');
+// JavaScript for Automation cannot import UniformTypeIdentifiers ("nothing found to import"), so the framework is loaded by hand.
+const ASK_TYPES = `ObjC.import('Foundation');
 function run(argv) {
+  $.NSBundle.bundleWithPath('/System/Library/Frameworks/UniformTypeIdentifiers.framework').load;
+  var UTType = $.NSClassFromString('UTType');
   return JSON.stringify(argv.map(function (ext) {
-    var type = $.UTType.typeWithFilenameExtension(ext);
-    return type.isNil() ? null : ObjC.unwrap(type.identifier);
+    return ObjC.unwrap(UTType.typeWithFilenameExtension($(ext)).identifier) || null;
   }));
 }`;
 

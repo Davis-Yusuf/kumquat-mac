@@ -309,7 +309,46 @@
         "NSDesktopFolderUsageDescription": "Kumquat reads the files you choose on your Desktop and saves the converted files there.",
         "NSDocumentsFolderUsageDescription": "Kumquat reads the files you choose in your Documents folder and saves the converted files there.",
         "NSDownloadsFolderUsageDescription": "Kumquat reads the files you choose in your Downloads folder and saves the converted files there.",
-        "NSRemovableVolumesUsageDescription": "Kumquat reads the files you choose on removable drives and saves the converted files there."
+        "NSRemovableVolumesUsageDescription": "Kumquat reads the files you choose on removable drives and saves the converted files there.",
+        "UTImportedTypeDeclarations": [
+          {
+            "UTTypeIdentifier": "org.matroska.mkv",
+            "UTTypeDescription": "Matroska video",
+            "UTTypeConformsTo": [
+              "public.movie"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "mkv"
+              ]
+            }
+          },
+          {
+            "UTTypeIdentifier": "com.rarlab.rar-archive",
+            "UTTypeDescription": "RAR archive",
+            "UTTypeConformsTo": [
+              "public.data",
+              "public.archive"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "rar"
+              ]
+            }
+          },
+          {
+            "UTTypeIdentifier": "org.videolan.srt",
+            "UTTypeDescription": "SubRip subtitles",
+            "UTTypeConformsTo": [
+              "public.data"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "srt"
+              ]
+            }
+          }
+        ]
       }
     },
     "dmg": {

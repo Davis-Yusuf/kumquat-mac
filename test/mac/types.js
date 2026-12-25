@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // On a Mac with the Quick Actions installed: for every source format, the actions Finder offers (it matches a file's type and all
-// the types that one conforms to) must be exactly those of its group.
+// the types that one conforms to) must include all those of its group. macOS leads to some more, which are listed below.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -22,12 +22,15 @@ const offered = services().map((s) => {
   const info = JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', path.join(dir, `${s.name}.workflow`, 'Contents/Info.plist')], { encoding: 'utf8' }));
   return { ...s, types: info.NSServices[0].NSSendFileTypes };
 });
+// Markdown, CSV and TSV are kinds of plain text to macOS, so the actions for TXT show for them too. OPUS and OGG are one type.
+const TEXT = offered.filter((s) => s.exts.includes('txt')).map((s) => s.to || 'more');
+const extra = (ext) => [ext, ...(['md', 'csv', 'tsv'].includes(ext) ? [...TEXT, 'txt'] : [])];
 let bad = 0;
 for (const line of lines) {
   const [ext, ...types] = line.split(' ');
-  const got = offered.filter((s) => s.types.some((t) => types.includes(t))).map((s) => s.to || 'more').sort().join();
-  const want = offered.filter((s) => s.exts.includes(ext)).map((s) => s.to || 'more').sort().join();
-  if (got === want) console.log(`  ok   ${ext}: ${types[0]}`);
+  const got = offered.filter((s) => s.types.some((t) => types.includes(t))).map((s) => s.to || 'more').sort();
+  const want = offered.filter((s) => s.exts.includes(ext)).map((s) => s.to || 'more').sort();
+  if (want.every((a) => got.includes(a)) && got.every((a) => want.includes(a) || extra(ext).includes(a))) console.log(`  ok   ${ext}: ${types[0]}`);
   else { bad++; console.log(`  FAIL ${ext}: ${types.join(' ')}\n         offered ${got}\n         wanted  ${want}`); }
 }
 process.exit(bad ? 1 : 0);
