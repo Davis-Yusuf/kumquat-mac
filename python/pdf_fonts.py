@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """PostScript font names -> the family names Word knows (Cambria-Bold -> Cambria, ArialMT -> Arial, ...)."""
+import os
 import re
 import struct
 import subprocess
+import sys
 
 KNOWN = {
     "TIMESNEWROMAN": "Times New Roman", "TIMESNEWROMANPS": "Times New Roman", "TIMESNEWROMANPSMT": "Times New Roman",
@@ -26,6 +28,11 @@ KINDS = (
 # Free fonts drawn to the same widths as the Microsoft ones. LibreOffice puts them in place of those names by itself.
 METRIC = {"Arial": "Liberation Sans", "Arial Narrow": "Liberation Sans Narrow", "Times New Roman": "Liberation Serif", "Courier New": "Liberation Mono",
           "Calibri": "Carlito", "Cambria": "Caladea", "Georgia": "Gelasio"}
+# macOS has no fontconfig: the folders its fonts are read from, the system's first, and the ones Word brings for itself last.
+MAC_FONT_FOLDERS = ("/System/Library/Fonts", "/System/Library/Fonts/Supplemental", "/Library/Fonts", "~/Library/Fonts",
+                    "/Applications/Microsoft Word.app/Contents/Resources/DFonts")
+# OS/2 usWeightClass -> fontconfig's weight, as fontconfig itself converts it.
+WEIGHTS = ((100, 0), (200, 40), (300, 50), (350, 55), (380, 75), (400, 80), (500, 100), (600, 180), (700, 200), (800, 205), (900, 210), (1000, 215))
 _installed = None
 _files = {}
 _heights = {}
@@ -70,35 +77,114 @@ def number(value):
     return float(found.group()) if found else 0.0
 
 
-def installed():
-    """{norm(family): (family name, {(bold, italic): font file})} for the fonts fontconfig knows, read once from fc-list. A Microsoft family
-    that is missing while its same-width free font is installed is listed under its own name, with the free font's files."""
-    global _installed
-    if _installed is not None:
-        return _installed
-    _installed = {}
+def fc_fonts():
+    """(family names, fontconfig weight, slant, file, ()) for every font fc-list knows."""
     try:
         out = subprocess.run(["fc-list", "--format", "%{family}\t%{weight}\t%{slant}\t%{file}\n"], capture_output=True, encoding="utf-8", errors="replace", timeout=30).stdout
     except (OSError, subprocess.SubprocessError):
-        out = ""
-    best = {}
+        return
     for line in sorted(out.splitlines()):
         parts = line.split("\t")
-        if len(parts) != 4 or not parts[3].lower().endswith((".ttf", ".otf", ".ttc")):
-            continue
-        families, weight, slant, path = parts
-        bold = number(weight) >= 180                                     # fontconfig: 80 regular, 180 semibold, 200 bold
-        off = abs(number(weight) - (200 if bold else 80))
-        style = (bold, number(slant) > 0)
-        for family in filter(None, (f.strip() for f in families.split(","))):
+        if len(parts) == 4 and parts[3].lower().endswith((".ttf", ".otf", ".ttc")):
+            families, weight, slant, path = parts
+            yield [f.strip() for f in families.split(",")], number(weight), number(slant), path, ()
+
+
+def fc_weight(value):
+    """An OS/2 weight class on fontconfig's scale."""
+    value = value * 100 if value < 10 else value                         # some old fonts count 1 to 9
+    low = WEIGHTS[0]
+    for high in WEIGHTS:
+        if value <= high[0]:
+            return high[1] if high is low else low[1] + (high[1] - low[1]) * (value - low[0]) / (high[0] - low[0])
+        low = high
+    return low[1]
+
+
+def sfnt_face(path):
+    """(family names, fontconfig weight, slant, width class) of a font file, of the first face of a collection, from its name, OS/2 and head tables."""
+    with open(path, "rb") as f:
+        tables = sfnt_tables(f)
+
+        def at(offset, shape):
+            f.seek(offset)
+            return struct.unpack(shape, f.read(struct.calcsize(shape)))
+
+        base = tables[b"name"]
+        _, count, strings = at(base, ">HHH")
+        records = f.read(12 * count)
+        found = {}                                                       # name ID -> (preference, name)
+        for platform, encoding, language, ident, length, offset in struct.iter_unpack(">6H", records[:len(records) // 12 * 12]):
+            if ident not in (1, 16):
+                continue
+            if platform == 3 and language & 0x3FF == 9:                  # Windows, any English
+                rank, codec = (0 if language == 0x409 else 1), "utf-16-be"
+            elif platform == 1 and encoding == 0 and language == 0:      # Macintosh Roman, English
+                rank, codec = 2, "mac_roman"
+            else:
+                continue
+            if ident not in found or rank < found[ident][0]:
+                f.seek(base + strings + offset)
+                raw = f.read(length)
+                if len(raw) != length:
+                    raise ValueError("the file is cut short")
+                name = raw.decode(codec, "replace").strip("\0 ")
+                if name:
+                    found[ident] = (rank, name)
+        families = list(dict.fromkeys(found[i][1] for i in (16, 1) if i in found and not found[i][1].startswith(".")))
+        mac = at(tables[b"head"] + 44, ">H")[0] if b"head" in tables else 0
+        weight, width, italic = 0, 5, mac & 2
+        if b"OS/2" in tables:
+            weight, width = at(tables[b"OS/2"] + 4, ">HH")
+            italic |= at(tables[b"OS/2"] + 62, ">H")[0] & 0x201          # italic or oblique
+    return families, fc_weight(weight) if weight else 200 if mac & 1 else 80, 100 if italic else 0, width
+
+
+def scan_fonts(folders):
+    """The rows of fc_fonts, read from the font files in `folders` and below them. A file that cannot be read is left out. The last item of a row
+    decides between files of one style: the normal width, then the file with the fewer family names, then the earlier folder."""
+    seen = set()
+    for place, folder in enumerate(folders):
+        for root, dirs, names in os.walk(os.path.expanduser(folder)):
+            dirs.sort()
+            for name in sorted(names):
+                path = os.path.join(root, name)
+                if name.startswith(".") or not name.lower().endswith((".ttf", ".otf", ".ttc")) or path in seen or not os.path.isfile(path):
+                    continue
+                seen.add(path)
+                try:
+                    families, weight, slant, width = sfnt_face(path)
+                except Exception:
+                    continue
+                yield families, weight, slant, path, (abs(width - 5), len(families), place)
+
+
+def family_table(fonts):
+    """The dictionary installed() returns, made from the rows of fc_fonts or scan_fonts."""
+    table, best = {}, {}
+    for families, weight, slant, path, rank in fonts:
+        bold = weight >= 180                                             # fontconfig: 80 regular, 180 semibold, 200 bold
+        score = (abs(weight - (200 if bold else 80)), *rank)
+        style = (bold, slant > 0)
+        for family in filter(None, families):
             key = norm(family)
-            styles = _installed.setdefault(key, (family, {}))[1]
-            if off < best.get((key, style), 1e9):
-                best[(key, style)] = off
+            styles = table.setdefault(key, (family, {}))[1]
+            if (key, style) not in best or score < best[(key, style)]:
+                best[(key, style)] = score
                 styles[style] = path
     for name, clone in METRIC.items():
-        if norm(name) not in _installed and norm(clone) in _installed:
-            _installed[norm(name)] = (name, _installed[norm(clone)][1])
+        if norm(name) not in table and norm(clone) in table:
+            table[norm(name)] = (name, table[norm(clone)][1])
+    return table
+
+
+def installed():
+    """{norm(family): (family name, {(bold, italic): font file})} for the installed fonts, read once: from fc-list, or on macOS from the files in
+    MAC_FONT_FOLDERS. A Microsoft family that is missing while its same-width free font is installed is listed under its own name, with the free
+    font's files. Of a collection (.ttc) on macOS only the first face is listed, the one that opening the file reads."""
+    global _installed
+    if _installed is None:
+        _installed = family_table(scan_fonts(MAC_FONT_FOLDERS) if sys.platform == "darwin" else fc_fonts())
     return _installed
 
 
