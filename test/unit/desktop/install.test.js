@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const desktop = require('../../../src/features/desktop/index.js');
+const desktop = require('../../../src/features/desktop/dolphin.js');
 const { GROUPS } = require('../../../src/features/desktop/groups.js');
 const { sandbox, unescapeValue, parseExec, parseFile } = require('./helpers.js');
 
