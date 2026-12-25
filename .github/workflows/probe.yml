@@ -1,0 +1,13 @@
+name: probe
+on: { push: { branches: [probe] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci && npm run engines
+      - run: brew install --cask libreoffice
+      - run: npx electron probe.js
