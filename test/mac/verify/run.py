@@ -844,6 +844,57 @@ def fixtures(all_sources):
     return bad
 
 
+def controls():
+    # wrong outputs on purpose: every check has to turn each one down, or its "ok" means nothing
+    d = scratch()
+    src = lambda e: source_path(e)
+    flipped = d + '/flipped.png'
+    ff('-i', src('png'), '-vf', 'hflip', flipped)
+    half = d + '/half.png'
+    write(half, png_bytes(IW // 2, IH // 2))
+    other = d + '/other.csv'
+    write(other, read(src('csv')).replace(b'1.25', b'1.26'))
+    swapped = d + '/swapped.wav'
+    ff('-i', src('wav'), '-af', 'pan=stereo|c0=c1|c1=c0', swapped)
+    changed, short = d + '/changed.zip', d + '/short.zip'
+    for path, edit in ((changed, lambda n, b: b[:-1] + b'?' if n == 'hello.txt' else b), (short, lambda n, b: None if n == 'zero.txt' else b)):
+        with zipfile.ZipFile(path, 'w') as z:
+            for n, b in TREE.items():
+                b = edit(n, b or b'')
+                if b is not None:
+                    z.writestr(n, b)
+    mirrored = d + '/mirrored.mp4'
+    ff('-i', src('mp4'), '-vf', 'hflip', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'copy', mirrored)
+    pages = pdf(src('pdf'))['images']
+    cases = {
+        'mirrored picture': lambda: raster(flipped, 'png', (IW, IH)),
+        'half size picture': lambda: raster(half, 'png', (IW, IH)),
+        'wrong picture format': lambda: raster(src('png'), 'jpg', (IW, IH)),
+        'text page as a picture PDF': lambda: pdf_picture(src('pdf')),
+        'OCR of a missing sentence': lambda: ocr_has(pages[0], [SLIDE1]),
+        'pages in the wrong order': lambda: pictures_of_pages([pages[1], pages[0]], 'png', [PDF1, PDF2]),
+        'document without the table': lambda: judge_doc([src('pptx')], 'pptx', 'pdf'),
+        'one changed table value': lambda: judge_sheet(other, 'csv', 'csv'),
+        'channels swapped': lambda: tone(swapped),
+        'mirrored video': lambda: judge_media(mirrored, 'video', 'mp4'),
+        'video as the wrong container': lambda: judge_media(src('mkv'), 'video', 'mp4'),
+        'archive with a changed byte': lambda: judge_archive([changed], 'zip', 'zip'),
+        'archive with a file missing': lambda: judge_archive([short], 'zip', 'zip'),
+        'SRT offered as VTT': lambda: judge_subtitle(src('srt'), 'vtt'),
+        'other text in place of the PDF source': lambda: judge_pdf([src('docx')], 'txt'),
+    }
+    bad = 0
+    for name, case in cases.items():
+        try:
+            case()
+            bad += 1
+            print('CONTROL-FAIL accepted: ' + name)
+        except Bad as why:
+            print('control rejected %s: %s' % (name, str(why).replace(chr(10), ' ')[:110]))
+    print('negative controls: %d, %d wrongly accepted' % (len(cases), bad))
+    return bad
+
+
 def convert(to, files, outdir):
     os.makedirs(outdir)
     t = time.time()
@@ -863,7 +914,7 @@ def main():
         print('README-vs-app ' + n)
     all_sources = list(dict.fromkeys((g, e) for g, e, _ in todo))
     make_inputs(sources)
-    bad_fixtures = fixtures(all_sources)
+    bad_fixtures = fixtures(all_sources) + controls()
     before = fingerprint()
     print(run([APP, '--version']).strip())
 
