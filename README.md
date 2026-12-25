@@ -1,14 +1,10 @@
 <img src="assets/icon.png" width="96" alt="Kumquat icon">
 
-# Kumquat
+# Kumquat for Mac
 
-Kumquat converts files from one format to another on your own computer. Nothing is uploaded.
+Kumquat converts files from one format to another on your own Mac. Nothing is uploaded.
 
-![Kumquat window with files loaded](docs/images/files.png)
-
-![Kumquat window in dark mode after a conversion](docs/images/done-dark.png)
-
-![The Convert with Kumquat menu in Dolphin](docs/images/dolphin-menu.png)
+This is the Mac version of [Kumquat](https://github.com/Davis-Yusuf/kumquat), which is for Linux. It is based on [Pomelo](https://github.com/zzvimalzz/pomelo).
 
 ## What converts to what
 
@@ -65,69 +61,55 @@ RAR files can only be read. Kumquat cannot write RAR.
 
 ## How to use it
 
-**Window.** Open Kumquat from the app menu, or run `kumquat`. Drop files on the window, or click **Choose files**. After the files load, **Add files** adds more. Each group shows the targets they all share. Click **More** for the rest. Pick **Save to**, then click **Convert**. Kumquat writes new files and never changes your originals.
+**Window.** Open Kumquat from Applications. Drop files on the window, or click **Choose files** (Cmd+O also opens the file picker). After the files load, **Add files** adds more. Each group shows the targets they all share. Click **More** for the rest. Pick **Save to**, then click **Convert**. Kumquat writes new files and never changes your originals.
 
-**Dolphin right-click menu.** Right-click files in Dolphin and choose **Convert with Kumquat**. Each file type has its own submenu. **More formats…** opens the window with the files loaded.
+**Finder right-click menu.** Turn it on with the switch in **Settings** (the settings button in the window), or run `/Applications/Kumquat.app/Contents/MacOS/Kumquat --install-menu`. The actions appear under **Quick Actions** or **Services** in Finder's right-click menu: one "with Kumquat" action for each target format, and **More formats with Kumquat…** for the window. If they are missing, go to **System Settings > Keyboard > Keyboard Shortcuts > Services** and turn them on. Remove them with the same switch or with `--remove-menu`.
 
-The deb already installs this menu. With the AppImage, turn it on with the switch in **Settings**, or run the AppImage once with `--install-menu`. Remove it with the same switch or with `--remove-menu`.
-
-**Dragging from Dolphin.** A drag from Dolphin can fail on Wayland (KDE bug 484018). If it does, use **Add files** instead.
+**Open With.** Kumquat is listed under Finder's **Open With** for the files it converts. It never makes itself their default app.
 
 **Command line.** Examples:
 
-    kumquat --to=pdf report.docx                 # open the window and convert at once
-    mkdir -p "$HOME/Pictures/out"                # the folder for --out-dir must exist
-    kumquat --headless --to=png --out-dir="$HOME/Pictures/out" photo.heic
-    kumquat --headless --to=mp3 *.flac           # no window; prints each written file
-    kumquat --engines                            # list the programs Kumquat found
+    /Applications/Kumquat.app/Contents/MacOS/Kumquat --to=pdf report.docx
+    mkdir -p "$HOME/Pictures/out"
+    /Applications/Kumquat.app/Contents/MacOS/Kumquat --headless --to=png --out-dir="$HOME/Pictures/out" photo.heic
+    /Applications/Kumquat.app/Contents/MacOS/Kumquat --headless --to=mp3 *.flac
+    /Applications/Kumquat.app/Contents/MacOS/Kumquat --engines
 
 `--headless` exits with 1 if any file failed.
 
 ## Installing
 
-Kumquat is built for x86_64 Linux. There are no published releases yet, so you need to build the packages yourself (see Building from source).
+Kumquat is built for Apple silicon Macs (arm64) running macOS 15 or newer. There are no published releases yet, so you need to build the .dmg yourself (see Building).
 
-**AppImage.** Make the file executable and run it:
+1. Open the `.dmg` and drag **Kumquat** to **Applications**.
+2. Kumquat is not notarized by Apple, so macOS may say it cannot check it or that it is damaged. Remove the quarantine mark once, in Terminal:
 
-    chmod +x Kumquat-0.1.0-x86_64.AppImage
-    ./Kumquat-0.1.0-x86_64.AppImage
+       xattr -dr com.apple.quarantine /Applications/Kumquat.app
 
-The AppImage does not need libfuse2. It still needs `fusermount` or `fusermount3` to mount itself. If neither is installed, run it this way:
+   Alternatively, try to open Kumquat, then go to **System Settings > Privacy & Security** and click **Open Anyway**.
 
-    ./Kumquat-0.1.0-x86_64.AppImage --appimage-extract-and-run
+**LibreOffice.** Kumquat does not include LibreOffice. It must be in Applications. Without it, the app still works, but these conversions are unavailable: RTF, ODT, PPT and PPTX to PDF, PNG or JPG; PPTX and PPT to each other; DOC to EPUB, RTF or ODT; DOCX, RTF, ODT and PDF to DOC; and TXT to RTF. Install it with:
 
-**deb.**
+    brew install --cask libreoffice
 
-    sudo apt install ./kumquat_0.1.0_amd64.deb
-
-The deb installs the `kumquat` command. It recommends LibreOffice.
-
-**LibreOffice.** Kumquat does not include LibreOffice. Without it, the app still works, but these conversions are unavailable: RTF, ODT, PPT and PPTX to PDF, PNG or JPG; PPTX and PPT to each other; DOC to EPUB, RTF or ODT; DOCX, RTF, ODT and PDF to DOC; and TXT to RTF. Kumquat finds the system, Snap and Flatpak versions of LibreOffice.
-
-- Kubuntu: `sudo apt install libreoffice-writer libreoffice-calc libreoffice-impress`
-- Fedora: `sudo dnf install libreoffice-writer libreoffice-calc libreoffice-impress`
-- Arch: `sudo pacman -S libreoffice-fresh`
-- openSUSE: `sudo zypper install libreoffice-writer libreoffice-calc libreoffice-impress`
+or download it from [libreoffice.org](https://www.libreoffice.org).
 
 ## Building from source
 
-You need Linux on x86_64, Node.js 22 or newer, `curl`, `tar` with xz support, and about 5 GB of free disk space.
+You need an Apple silicon Mac running macOS 15 or newer, Node.js 22 or newer, `curl`, `tar` with xz support, and about 5 GB of free disk space.
 
     npm ci
-    npm run engines    # downloads the bundled converters into vendor/engines
-    npm start          # run from source
-    npm test
-    npm run dist       # writes dist/Kumquat-0.1.0-x86_64.AppImage and dist/kumquat_0.1.0_amd64.deb
+    npm run dist:mac   # writes dist/Kumquat-<version>-mac-arm64.dmg and .zip
 
-`npm run dist` publishes nothing. It needs Electron and the packaging tools, which it downloads on the first run. See `docs/PACKAGING.md` for details.
+`npm run dist:mac` first downloads the bundled converters into vendor/engines. It publishes nothing. Do not commit `THIRD_PARTY_NOTICES.md` after a Mac build, because the build rewrites it for the Mac. See `docs/PACKAGING.md` for details.
+
+GitHub Actions builds and tests each push to `main` on macOS 26 (`.github/workflows/mac.yml`). Changes that only touch `docs/` or Markdown files do not start a build. Each build is kept as a draft release that only the owner can see.
 
 ## Known limits
 
 - **PDF to Word** rebuilds the document from the PDF. The result may differ from the original layout.
 - **OCR** reads scanned pages. It works best on Latin-script text. The text it adds uses a Latin-1 font, so other characters may not show.
 - **RAR** can only be read. A password-protected RAR is refused.
-- **AppImage on Ubuntu 23.10 and newer.** AppArmor restricts user namespaces here, so the AppImage normally runs without the Chromium sandbox. The deb ships an AppArmor profile that keeps the sandbox on. For the AppImage, `docs/PACKAGING.md` shows how to write one.
-- **Dolphin drag and drop on Wayland** can fail. Use **Add files**.
 
 ## Licence
 
