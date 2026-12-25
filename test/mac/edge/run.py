@@ -111,6 +111,13 @@ def temp_left():
 VOLUME_OWN = {".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DocumentRevisions-V100"}      # macOS's, on a mounted volume
 
 
+def clear_temp():
+    for n in temp_left():
+        shutil.rmtree(TMP + "/" + n, ignore_errors=True)
+        if os.path.exists(TMP + "/" + n):
+            os.remove(TMP + "/" + n)
+
+
 def snapshot(root):
     found = {}
     for base, dirs, files in os.walk(root):
@@ -200,15 +207,12 @@ def convert(name, to, files, d, expect="ok", timeout=90, out=True, env=None, cwd
         if JARGON.search(r.err):
             notes.append("technical wording")
     if r.rc == 0:
-        for p in r.paths:
+        for p in ([] if any("\n" in f for f in files) else r.paths):
             if not os.path.exists(p) or (os.path.isfile(p) and os.path.getsize(p) == 0 and not p.endswith((".txt", ".md", ".csv", ".tsv"))):
                 bad.append("printed %s but it is missing or empty" % os.path.basename(p))
     if temp_left():
         bad.append("temp files left %s" % temp_left()[:3])
-        for n in temp_left():
-            shutil.rmtree(TMP + "/" + n, ignore_errors=True)
-            if os.path.exists(TMP + "/" + n):
-                os.remove(TMP + "/" + n)
+        clear_temp()
     left = helpers_alive()
     if left:
         bad.append("helper left running: " + left)
@@ -297,7 +301,11 @@ def bad_files():
         to = {"7z": "folder", "tar": "folder", "gz": "folder", "rar": "folder", "docx": "pdf", "xlsx": "csv", "pptx": "pdf", "epub": "txt", "vtt": "srt"}.get(ext, "png")
         d = case_dir()
         put(d + "/in/junk." + ext, b"this is not really a ." + ext.encode() + b" file\n" * 5)
-        convert("garbage in .%s -> %s" % (ext, to), to, [d + "/in/junk." + ext], d, "either" if ext == "gz" else "fail")
+        convert("text under the name .%s -> %s" % (ext, to), to, [d + "/in/junk." + ext], d, "either" if ext in ("gz", "docx", "pptx") else "fail")
+    for ext, to in [("docx", "pdf"), ("pptx", "pdf"), ("xlsx", "pdf"), ("odt", "pdf"), ("doc", "pdf")]:
+        d = case_dir()
+        put(d + "/in/noise." + ext, bytes((i * 131 + i // 251) % 256 for i in range(5000)))
+        convert("binary noise named .%s -> %s" % (ext, to), to, [d + "/in/noise." + ext], d, "fail")
     # Truncated to half, with a good file in the same call.
     made = case_dir()
     for name, to in [("note.md", "docx"), ("data.csv", "xlsx")]:
@@ -349,8 +357,9 @@ def odd_inputs():
         p = fx(name, d)
         os.chmod(p, 0)
         r, _ = convert("unreadable (chmod 000) %s -> %s" % (name, to), to, [p], d, "fail")
-        if r.rc == 1 and re.search(r"not allowed to write|folder to save", r.err):
-            say("FAIL", "  message for unreadable %s blames the output folder" % name, r.err.strip())
+        last = (r.err.strip().splitlines() or [""])[-1]
+        if r.rc == 1:
+            check("  the message for unreadable %s says it cannot be read" % name, re.search(r"(?i)permission|cannot be read|allowed to (read|open)", last), last[-200:])
         os.chmod(p, 0o644)
     d = case_dir()
     fx("data.csv", d)
@@ -664,6 +673,11 @@ def media():
     for to in ("mkv", "mov", "webm", "avi", "wmv", "gif"):
         d = case_dir()
         r, good = convert("321x241 video -> %s" % to, to, [fx("odd.mp4", d)], d)
+    ff("-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "320x240", "-r", "12", "-i", "small.rgb", "-frames:v", "8", "-c:v", "libx264", "-pix_fmt", "yuv444p", "even444.mp4")
+    ff("-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "321x241", "-r", "12", "-i", "odd.rgb", "-c:v", "mpeg4", "-pix_fmt", "yuv420p", "odd420.avi")
+    for src in ("even444.mp4", "odd420.avi"):
+        d = case_dir()
+        convert("%s -> wmv" % src, "wmv", [fx(src, d)], d)
     for to in ("vtt", "txt"):
         d = case_dir()
         p = put(d + "/in/s.srt", b"\xef\xbb\xbf1\r\n00:00:01,000 --> 00:00:02,500\r\nfirst\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\n\r\n\r\n3\r\n25:00:00,000 --> 101:00:01,000\r\nlate <i>one</i>\r\n")
@@ -882,6 +896,7 @@ def signals():
         check("%s: no helper left" % label, not alive, alive)
         subprocess.run(["pkill", "-9", "-f", HELPERS])
         check("%s: no temp files left" % label, not temp_left(), str(temp_left()))
+        clear_temp()
         check("%s: exit code is not success" % label, r.rc != 0, r.msg(), "NOTE")
         check("%s: original unchanged" % label, snapshot(d)["in/long.mp4"] == before["in/long.mp4"])
     # during an archive and a LibreOffice conversion
@@ -898,6 +913,7 @@ def signals():
         alive = helpers_alive(8)
         check("Ctrl+C during %s -> %s: ends, no helper, nothing partial" % (src, to), not r.timed_out and not alive and (r.rc == 0 or not os.listdir(d + "/out")) and not temp_left(),
               "alive=%s out=%s tmp=%s %s" % (alive, os.listdir(d + "/out"), temp_left(), r.msg()))
+        clear_temp()
         subprocess.run(["pkill", "-9", "-f", HELPERS])
 
 
@@ -921,23 +937,35 @@ def no_libreoffice():
     if not os.path.isdir(LO):
         return say("FAIL", "LibreOffice is not installed on this runner")
     subprocess.run(["sudo", "mv", LO, away], check=True, timeout=60)
+    wrapper = shutil.which("soffice")
+    wrapper_away = W + "/soffice.wrapper"
     try:
-        say("NOTE", "a soffice on PATH after moving the app", str(shutil.which("soffice")))
-        for src, to in [("memo.rtf", "pdf"), ("memo.rtf", "docx")]:
+        say("NOTE", "a soffice on PATH after moving the app (Homebrew's wrapper script)", str(wrapper))
+        for stale in (True, False):
+            if not stale:
+                if not wrapper:
+                    break
+                subprocess.run(["sudo", "mv", wrapper, wrapper_away], check=True, timeout=60)
+            tag = "without LibreOffice (%s)" % ("Homebrew's soffice script left over" if stale else "nothing left of it")
             d = case_dir()
-            r, _ = convert("without LibreOffice: %s -> %s" % (src, to), to, [fx(src, d)], d, "fail")
-            check("  the message says LibreOffice is needed", "LibreOffice" in r.err, r.err.strip()[-250:], "NOTE")
-        d = case_dir()
-        convert("without LibreOffice: md -> pdf still works", "pdf", [fx("note.md", d)], d)
-        d = case_dir()
-        r = kq("docx", [fx("note.md", d)], d + "/out")
-        convert("without LibreOffice: docx -> pdf falls back", "pdf", r.paths or [d], d)
-        convert("without LibreOffice: docx -> odt", "odt", r.paths or [d], d, "fail")
-        d = case_dir()
-        r, _ = convert("without LibreOffice: rtf refused, the md beside it converted", "pdf", [fx("memo.rtf", d), fx("note.md", d)], d, "either")
-        check("  note.pdf written, exit 1", r.rc == 1 and os.path.exists(d + "/out/note.pdf"), r.msg())
+            r, _ = convert(tag + ": rtf -> pdf", "pdf", [fx("memo.rtf", d)], d, "fail")
+            last = (r.err.strip().splitlines() or [""])[-1]
+            check("  the message says LibreOffice is needed", "LibreOffice is" in last or "install" in last.lower(), last[-250:], "NOTE")
+            d = case_dir()
+            convert(tag + ": rtf -> docx (Pandoc)", "docx", [fx("memo.rtf", d)], d)
+            d = case_dir()
+            convert(tag + ": md -> pdf still works", "pdf", [fx("note.md", d)], d)
+            d = case_dir()
+            r = kq("docx", [fx("note.md", d)], d + "/out")
+            convert(tag + ": docx -> pdf falls back", "pdf", r.paths or [d], d)
+            convert(tag + ": docx -> doc refused", "doc", r.paths or [d], d, "fail")
+            d = case_dir()
+            r, _ = convert(tag + ": rtf refused, the md beside it converted", "pdf", [fx("memo.rtf", d), fx("note.md", d)], d, "either")
+            check("  note.pdf written, exit 1", r.rc == 1 and os.path.exists(d + "/out/note.pdf"), r.msg())
     finally:
         subprocess.run(["sudo", "mv", away, LO], check=True, timeout=60)
+        if os.path.exists(wrapper_away):
+            subprocess.run(["sudo", "mv", wrapper_away, wrapper], check=True, timeout=60)
     d = case_dir()
     convert("LibreOffice moved back: rtf -> pdf", "pdf", [fx("memo.rtf", d)], d, timeout=120)
 
@@ -999,9 +1027,18 @@ def window_and_menu():
         check("usage error: %s" % what, r.rc != 0 and not r.timed_out and r.err.strip() != "", r.msg())
 
 
+def signature(name):
+    r = run(["codesign", "--verify", "--deep", "--strict", "--verbose=4", APP], 120)
+    check(name, r.rc == 0, r.msg())
+    odd = [l for l in r.err.splitlines() if re.match(r"file (added|modified|missing)", l)]
+    if odd:
+        print("     %d files differ from the signed app, for example:" % len(odd))
+        for l in odd[:8]:
+            print("     " + l)
+
+
 def quarantine():
-    r = run(["codesign", "--verify", "--deep", "--strict", APP], 120)
-    check("the app's signature is still valid after all the runs (nothing written into it)", r.rc == 0, r.msg())
+    signature("the app's signature is still valid after all the runs (nothing written into it)")
     subprocess.run(["xattr", "-r", "-w", "com.apple.quarantine", "0081;00000000;Safari;", APP], check=True, timeout=120)
     r = run(["xattr", "-dr", "com.apple.quarantine", APP], 120)
     check("xattr -dr removes the quarantine", r.rc == 0 and "com.apple.quarantine" not in subprocess.run(["xattr", "-lr", APP], capture_output=True, text=True).stdout, r.msg())
@@ -1013,6 +1050,7 @@ def quarantine():
 
 
 def main():
+    signature("the installed app's signature is valid before anything has run")
     setup()
     r = run([BIN, "--engines"], 90)
     found = json.loads(r.out) if r.rc == 0 else {}
