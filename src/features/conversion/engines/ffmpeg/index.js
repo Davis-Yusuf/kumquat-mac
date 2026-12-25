@@ -24,7 +24,7 @@ const ARGS = {
   mkv: [...H264, '-c:a', 'aac', '-b:a', '160k'],
   webm: ['-c:v', 'libvpx-vp9', '-crf', '32', '-b:v', '0', '-deadline', 'good', '-cpu-used', '4', '-row-mt', '1', '-c:a', 'libopus', '-b:a', '128k'],
   avi: ['-c:v', 'mpeg4', '-q:v', '3', '-vf', EVEN, '-c:a', 'libmp3lame', '-q:a', '3'],
-  wmv: ['-c:v', 'wmv2', '-b:v', '3000k', '-c:a', 'wmav2', '-b:a', '160k'],
+  wmv: ['-c:v', 'wmv2', '-b:v', '3000k', '-vf', EVEN, '-c:a', 'wmav2', '-b:a', '160k'],
   gif: ['-an', '-loop', '0'],                                                       // -vf is added per clip, see gifFilter
   mp3: ['-vn', '-c:a', 'libmp3lame', '-q:a', '2'],
   wav: ['-vn', '-c:a', 'pcm_s16le'],

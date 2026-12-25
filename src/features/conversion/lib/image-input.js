@@ -6,7 +6,9 @@ function sharpFrom(src, from, options = {}) {
   const sharp = require('sharp');
   // libvips keeps the files it read open in its cache (a WebP stays open for good).
   sharp.cache(false);
-  return sharp(src, { density: from === 'svg' ? 192 : undefined, limitInputPixels: false, ...options });
+  const img = sharp(src, { density: from === 'svg' ? 192 : undefined, limitInputPixels: false, ...options });
+  // A phone photo is often stored sideways with a note saying so. The note is not written to the output, so the turn is made here.
+  return options.animated ? img : img.autoOrient();
 }
 
 module.exports = { sharpFrom };

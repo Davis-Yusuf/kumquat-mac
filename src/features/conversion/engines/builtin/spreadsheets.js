@@ -10,6 +10,18 @@ const { readText } = require('#shared/node/fs');
 
 const SHEET_EXT = extsInGroup('sheet');
 
+// Digits that a number cannot hold stay text: card and account numbers past 15 digits, and codes with leading zeros such as 007.
+function keepCodes(wb) {
+  for (const sheet of Object.values(wb.Sheets)) {
+    for (const [at, cell] of Object.entries(sheet)) {
+      if (at[0] === '!' || cell.t !== 'n' || typeof cell.w !== 'string') continue;
+      const text = cell.w.trim();
+      if (/^[+-]?(0\d+|\d{16,})$/.test(text)) sheet[at] = { t: 's', v: text };
+    }
+  }
+  return wb;
+}
+
 function readWorkbook(src, from) {
   const XLSX = require('xlsx');
   if (from === 'xlsx' || from === 'ods') {         // both are ZIP packages; anything else is a renamed file, not a workbook
@@ -22,7 +34,7 @@ function readWorkbook(src, from) {
     let t = readText(src);
     const head = t.split('\n', 1)[0];
     const FS = [',', ';', '\t', '|'].map((c) => [c, head.split(c).length]).sort((a, b) => b[1] - a[1])[0][0];
-    return XLSX.read(t, { type: 'string', FS: from === 'tsv' ? '\t' : FS });
+    return keepCodes(XLSX.read(t, { type: 'string', FS: from === 'tsv' ? '\t' : FS }));
   }
   return XLSX.readFile(src, { cellDates: true });
 }

@@ -114,6 +114,7 @@
         }
       },
       "files": [
+        "package.json",
         "!**/node_modules/@img/*{win32,darwin,linuxmusl,arm}*/**",
         "!**/node_modules/@napi-rs/canvas-{win32,darwin,android,linux-arm}*/**",
         "!**/node_modules/@napi-rs/canvas-linux-*-musl/**"
@@ -173,6 +174,7 @@
       "darkModeSupport": true,
       "artifactName": "Kumquat-${version}-mac-${arch}.${ext}",
       "files": [
+        "package.json",
         "!**/node_modules/@img/*{win32,linux}*/**",
         "!**/node_modules/@img/*darwin-x64/**",
         "!**/node_modules/@napi-rs/canvas-{win32,linux,android,darwin-x64,darwin-universal}*/**"
