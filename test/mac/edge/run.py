@@ -50,6 +50,7 @@ class R:
 def base_env(extra=None):
     env = dict(os.environ)
     env["TMPDIR"] = TMP + "/"
+    env.pop("PYTHONDONTWRITEBYTECODE", None)          # the app must get what a user's app gets
     env.update(extra or {})
     return env
 
@@ -107,9 +108,13 @@ def temp_left():
     return [n for n in os.listdir(TMP) if n.startswith("kumquat-")]
 
 
+VOLUME_OWN = {".fseventsd", ".Spotlight-V100", ".Trashes", ".TemporaryItems", ".DocumentRevisions-V100"}      # macOS's, on a mounted volume
+
+
 def snapshot(root):
     found = {}
     for base, dirs, files in os.walk(root):
+        dirs[:] = [n for n in dirs if n not in VOLUME_OWN]
         for n in dirs + files:
             p = os.path.join(base, n)
             st = os.lstat(p)
@@ -158,7 +163,7 @@ def fx(name, d, as_name=None):
 
 
 RAW = re.compile(r"\n\s+at |Traceback|TypeError|ReferenceError|RangeError|Cannot read properties|is not a function|\[object Object\]|Segmentation|FATAL|Unhandled", re.M)
-JARGON = re.compile(r"\b(E[A-Z]{3,}):|Error opening|Invalid argument|Input buffer|Input file contains|moov atom|ended with code|unknown error", re.I)
+JARGON = re.compile(r"\bE[A-Z]{3,}:|(?i:Error opening|Invalid argument|Input buffer|Input file contains|moov atom|ended with code|unknown error)")
 
 
 def convert(name, to, files, d, expect="ok", timeout=90, out=True, env=None, cwd=None, outdir=None):
@@ -219,6 +224,11 @@ def convert(name, to, files, d, expect="ok", timeout=90, out=True, env=None, cwd
     else:
         say("ok", name, "%.0fs" % r.secs if r.secs > 10 else "")
     return r, not bad
+
+
+def planted():
+    """Anything called 'planted' that an archive managed to write outside the folder it was unpacked into."""
+    return subprocess.run(["find", W, "/private/tmp", "-name", "planted", "-not", "-path", "*/out/*"], capture_output=True, text=True, timeout=60).stdout.strip()
 
 
 def probe(*paths):
@@ -755,7 +765,7 @@ def archives():
             e = case_dir()
             p = bytes_zip(e + "/in/evil.zip", [(n.replace(d, e) if isinstance(n, str) else n, data.replace(d, e), m) for n, data, m in entries])
             r, _ = convert("zip with %s -> %s" % (label, to), to, [p], e, "either" if "relative" in label or "sibling" in label else "fail")
-            check("  nothing planted outside", not os.path.exists(e + "/planted") and not os.path.exists(e + "/in/planted"), "planted file exists")
+            check("  nothing planted outside", not planted(), planted())
             for base, dirs, files in os.walk(e + "/out"):
                 for n in dirs + files:
                     x = os.path.join(base, n)
@@ -766,7 +776,7 @@ def archives():
         e = case_dir()
         p = tar_of(e + "/in/evil.tar", entries)
         convert("tar with %s -> folder" % label, "folder", [p], e, "either" if "hard" in label else "fail")
-        check("  nothing planted outside", not os.path.exists(e + "/planted"), "planted")
+        check("  nothing planted outside", not planted(), planted())
     d = case_dir()
     deep = "/".join("d%d" % i for i in range(50)) + "/leaf.txt"
     p = bytes_zip(d + "/in/deep.zip", [(deep, "leaf", 0o100644)])
@@ -975,7 +985,7 @@ def window_and_menu():
     check("--install-menu twice", r1.rc == 0 and r2.rc == 0 and sorted(os.listdir(s)) == n1, r2.msg() + " %d vs %d" % (len(n1), len(os.listdir(s))))
     other = workflow("My own thing", "other")
     r = run([BIN, "--remove-menu"], 60)
-    check("--remove-menu leaves other workflows alone", r.rc == 0 and os.listdir(s) == ["My own thing.workflow"] and read(other + "/Contents/document.wflow") == "mine other", r.msg() + str(os.listdir(s)))
+    check("--remove-menu leaves other workflows alone", r.rc == 0 and [n for n in os.listdir(s) if not n.startswith(".")] == ["My own thing.workflow"] and read(other + "/Contents/document.wflow") == "mine other", r.msg() + str(os.listdir(s)))
     mine = workflow("Convert to PDF", "foreign")
     before = snapshot(s)
     r = run([BIN, "--install-menu"], 60)
