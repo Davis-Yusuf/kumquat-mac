@@ -16,7 +16,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
-body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; user-select: none; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px/1.4 -apple-system, system-ui, sans-serif; user-select: none; }
 h1, h2, h3, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
 h1 { font-size: 15px; }

@@ -21,6 +21,7 @@ const MARK = 'Kumquat converts files';
 const SUB = 'Hello subtitles';
 const ORANGE = [255, 138, 31];
 const BLUE = [30, 90, 200];
+process.env.COPYFILE_DISABLE = '1';      // or the Mac's tar adds a "._" file for each file that has attributes
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
 
 const assert = (ok, what) => { if (!ok) throw new Error(what); };

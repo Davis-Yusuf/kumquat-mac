@@ -5,17 +5,18 @@ const path = require('path');
 const { fileURLToPath } = require('url');
 const { Queue } = require('../features/jobs');
 
-const USAGE = `Usage:
+const usage = (platform = process.platform) => `Usage:
   kumquat [files...]                 open the window with the files loaded
   kumquat --to=FORMAT files...       open the window and convert the files at once
   kumquat --headless --to=FORMAT [--out-dir=DIR] files...
                                      convert without a window, print the files written
-  kumquat --install-menu             add the Dolphin right-click and app menu entries
+  kumquat --install-menu             add the ${platform === 'darwin' ? 'Finder right-click actions (Quick Actions or Services)' : 'Dolphin right-click and app menu entries'}
   kumquat --remove-menu              remove them
   kumquat --engines                  print the converters found, as JSON
   kumquat --version                  print the version
   kumquat --help                     print this text
 `;
+const USAGE = usage();
 
 // Switches that Chromium and Electron read themselves (some are added by launchers such as AppImage).
 const CHROMIUM = /^--(no-sandbox|disable-[\w-]+|enable-[\w-]+|ozone-platform(-hint)?|inspect(-brk)?|remote-debugging-port|user-data-dir|password-store|force-device-scale-factor|js-flags|trace-warnings|no-zygote|in-process-gpu|use-gl|use-angle|lang|class|allow-file-access-from-files|original-process-start-time|xdg-portal-required-version)(=.*)?$/;
@@ -24,7 +25,8 @@ const CHROMIUM = /^--(no-sandbox|disable-[\w-]+|enable-[\w-]+|ozone-platform(-hi
 function userArgs(argv, isPackaged) {
   const args = argv.slice(1);
   const end = args.indexOf('--');
-  const head = (end < 0 ? args : args.slice(0, end)).filter((a) => !CHROMIUM.test(a));
+  // -psn_: the process serial number some versions of the Mac add when Finder starts an app.
+  const head = (end < 0 ? args : args.slice(0, end)).filter((a) => !CHROMIUM.test(a) && !a.startsWith('-psn_'));
   const all = end < 0 ? head : [...head, ...args.slice(end)];
   if (!isPackaged) {
     const app = all.findIndex((a) => !a.startsWith('-'));
@@ -91,4 +93,4 @@ async function runHeadless({ files, to, outDir }, { conversion, run, say, compla
   return failed ? 1 : 0;
 }
 
-module.exports = { USAGE, userArgs, parseArgs, runHeadless };
+module.exports = { USAGE, usage, userArgs, parseArgs, runHeadless };

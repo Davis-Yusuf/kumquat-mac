@@ -9,7 +9,8 @@ let hooked = false;
 
 function dir(prefix) {
   if (!hooked) { hooked = true; process.on('exit', cleanup); }
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), `kumquat-test-${prefix}-`));
+  // the real path: the Mac's temp folder is reached through a link
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `kumquat-test-${prefix}-`)));
   made.push(d);
   return d;
 }

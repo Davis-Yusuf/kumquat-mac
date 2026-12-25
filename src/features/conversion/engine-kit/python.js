@@ -15,10 +15,14 @@ const MODULES = ['pymupdf', 'docx', 'rapidocr', 'msoffcrypto', 'pillow_heif', 'P
 // find_spec looks for a package without importing it: importing PyMuPDF and onnxruntime cold costs seconds.
 const PROBE = 'import importlib.util as u, json, sys; print(json.dumps({m: u.find_spec(m) is not None for m in sys.argv[1:]}))';
 
+// Without Apple's developer tools, the Mac's /usr/bin/python3 is only a stub that opens a dialog offering to install them.
+const isStub = (py) => process.platform === 'darwin' && py === '/usr/bin/python3'
+  && !['/Library/Developer/CommandLineTools', '/Applications/Xcode.app'].some((p) => fs.existsSync(p));
+
 // KUMQUAT_PYTHON when set, then the shipped Python, then python3 on PATH.
 function pythons() {
   const shipped = engineRoots().map((r) => path.join(r, 'python', 'bin', 'python3'));
-  return [process.env.KUMQUAT_PYTHON, ...shipped, where('python3')].filter((p) => p && isProgram(p));
+  return [process.env.KUMQUAT_PYTHON, ...shipped, where('python3')].filter((p) => p && !isStub(p) && isProgram(p));
 }
 
 // The shipped Python sees only its own packages: nothing of the user's site folder, PYTHONHOME or PYTHONPATH. Another Python is the

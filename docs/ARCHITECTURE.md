@@ -1,12 +1,13 @@
 # Kumquat architecture
 
-Kumquat is an offline file converter for Linux, made for KDE Plasma. It is a derivative of
+Kumquat is an offline file converter for Linux (made for KDE Plasma) and for macOS 26 on Apple silicon, from one codebase. It is a derivative of
 [Pomelo](https://github.com/zzvimalzz/pomelo) (Windows, AGPL-3.0-or-later): the conversion code in
 `src/features/conversion`, `src/shared` and `python` comes from there. Kumquat **only converts**. It has no compress
 feature, PDF editor, image editor, updater, tray icon or telemetry.
 
 Rules for all code: CommonJS JavaScript, no build step, no UI framework. Keep the `SPDX-License-Identifier: AGPL-3.0-or-later`
-line on every source file. Linux only: delete Windows branches instead of adding `if (platform)`. User-visible text says "Kumquat".
+line on every source file. Linux and macOS only: delete Windows branches. Keep `process.platform === 'darwin'` checks few and local, and
+give a function a `platform` parameter where that lets the Mac's branch be tested on Linux. User-visible text says "Kumquat".
 Never overwrite or change the user's original file.
 
 ## Processes
@@ -15,12 +16,25 @@ Never overwrite or change the user's original file.
 - **conversion worker** (`src/features/conversion/worker.js`): Electron utility process, reached through `src/app/converter.js`.
 - **helpers**: ffmpeg, 7zz, pandoc, soffice, python. Each is started by the worker in its own process group, so a cancel kills the group.
 
+## The Mac's differences
+
+- Files opened from Finder ("Open With", the Dock icon) arrive as `open-file` events, gathered by `src/app/open-files.js`.
+- There is a small application menu (`window/menu.js`), so that Cmd+Q, C, V, W, H and M work. `--headless` hides the Dock icon.
+- The cache is `~/Library/Caches/kumquat`, `userData` is `~/Library/Application Support/kumquat`. An absolute `XDG_CACHE_HOME` still wins.
+- An app started from Finder has a bare `PATH`, so programs are also looked for in `/opt/homebrew/bin` and `/usr/local/bin`. LibreOffice:
+  `LibreOffice.app` in `/Applications` or `~/Applications`, else Homebrew's `soffice`. No Snap or Flatpak. `/usr/bin/python3` is skipped when
+  Apple's developer tools are not installed (it would only open a dialog).
+- A LibreOffice profile is locked with `lo-profile-N.lock`, opened with `O_EXLOCK` (no abstract sockets).
+- The disk usually ignores case and accent form: output names, and links inside an archive, are compared that way (`foldName`).
+  Archives are made without `.DS_Store` and unpacked without it or `__MACOSX`; names that differ only in case are both kept.
+- The offline test uses `sandbox-exec` instead of `strace`.
+
 ## No network
 
 Nothing may leave the machine, DNS lookups included. `src/shared/electron/offline.js` gives Chromium its switches (no name resolves,
 no proxy, no background traffic), and every session must be passed to `noDictionaries`, or Chromium downloads spellchecker
 dictionaries. Helpers are outside Chromium, so each engine that could fetch something is kept offline itself (Pandoc, FFmpeg).
-`test/integration/conversion/offline.test.js` checks this under `strace`.
+`test/integration/conversion/offline.test.js` checks this under `strace` (`sandbox-exec` on the Mac).
 
 ## Where helper programs are found (`src/shared/node/paths.js`, `which.js`)
 
@@ -61,7 +75,7 @@ ones. A `FolderError` (an output folder that cannot be written to, or a full dis
     kumquat --headless --to=pdf [--out-dir=DIR] files...   convert without a window; prints one written path per line; exit 1 if any failed
     kumquat --help                     print the usage (also -h)
     kumquat --version                  print the version
-    kumquat --install-menu | --remove-menu                 add or remove the Dolphin entries and the app-menu entry
+    kumquat --install-menu | --remove-menu                 add or remove the Dolphin entries and the app-menu entry (Mac: Quick Actions)
     kumquat --engines                  print the engines map as JSON
 
 A file that is already in the format of `--to` is left as it is, with a message (on stderr with `--headless`). It is not a failure and
@@ -69,7 +83,11 @@ the other files are converted.
 
 A second start hands its files to the running window (single-instance lock).
 
-## Dolphin and desktop integration (`src/features/desktop/index.js`)
+## Dolphin and desktop integration (`src/features/desktop/`)
+
+`index.js` picks `finder.js` on the Mac and `dolphin.js` elsewhere; both have the functions below. On the Mac they are Quick Actions
+in `~/Library/Services` (one per target format and one "More formats"), and no package installs them. The rest of this section is
+Dolphin's.
 
 - `installMenu({ exec }) -> [paths]`, `removeMenu() -> [paths]`, `menuInstalled() -> bool`, `menuFromPackage() -> bool`,
   `serviceMenus(exec) -> [{ name, content }]`
@@ -97,7 +115,7 @@ Preload API, `window.kumquat`:
 - `convert({ items: [{ id, path, to, password? }], outDir }) -> void`, `cancel(id)`, `cancelAll()`
 - `onJob(cb)`: `{ id, state: 'queued'|'running'|'done'|'failed'|'cancelled'|'password', progress: 0..1|null, outputs, error }`
 - `openFile(path)`, `showInFolder(path)`: only for paths this run has produced
-- `getState() -> { engines, menuInstalled, menuFromPackage, outDir, version }`, `setOutDir(dir|null)`, `setMenuInstalled(bool)`
+- `getState() -> { engines, menuInstalled, menuFromPackage, outDir, version, platform }`, `setOutDir(dir|null)`, `setMenuInstalled(bool)`
 - `onAddFiles(cb)`: `{ paths, to }` from the command line or a second start
 
 `src/features/jobs/queue.js`: at most `min(3, cpus)` jobs at once, video one at a time. Emits the `onJob` events.

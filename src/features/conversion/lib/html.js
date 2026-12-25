@@ -9,7 +9,7 @@ const BASE_CSS = `
   @page { margin: 17.8mm 20.3mm }
   body { font: 11pt/1.5 Calibri, "Segoe UI", Arial, sans-serif; color: #111; margin: 0 }
   h1 { font-size: 22pt; margin: 18pt 0 8pt } h2 { font-size: 16pt; margin: 14pt 0 6pt } h3 { font-size: 13pt }
-  p { margin: 0 0 8pt } img { max-width: 100% } pre, code { font-family: Consolas, monospace; font-size: 10pt }
+  p { margin: 0 0 8pt } img { max-width: 100% } pre, code { font-family: Consolas, Menlo, monospace; font-size: 10pt }
   pre { background: #f5f5f5; padding: 8pt; white-space: pre-wrap }
   table { border-collapse: collapse; margin: 6pt 0 } td, th { border: 1px solid #bbb; padding: 3pt 6pt; vertical-align: top }
   blockquote { margin: 8pt 0 8pt 12pt; padding-left: 10pt; border-left: 3px solid #ccc; color: #444 }`;

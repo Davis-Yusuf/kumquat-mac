@@ -38,7 +38,7 @@ app.whenReady().then(async () => {
     expect(`and writes four PDFs`, run.written.length === 4 && run.written.every((f) => fs.readFileSync(f).subarray(0, 5).toString() === '%PDF-'), `${run.written.length}`);
   }
   expect('the PDF already there is reported and skipped', b.err.includes('already.pdf: already PDF, so it is left as it is'), b.err);
-  const profiles = fs.readdirSync(path.join(dir, 'cache', 'kumquat')).filter((n) => n.startsWith('lo-profile-'));
+  const profiles = fs.readdirSync(path.join(dir, 'cache', 'kumquat')).filter((n) => /^lo-profile-\d$/.test(n));
   expect('no more than three profiles are used', profiles.length >= 1 && profiles.length <= 3, profiles.join(' '));
   finish();
 });

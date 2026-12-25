@@ -22,9 +22,12 @@ const firstIn = (dirs, names) => {
 // The first program called `name` on PATH, or null. Relative PATH entries are ignored: they would search the current folder.
 const where = (name) => firstIn((process.env.PATH || '').split(path.delimiter).filter((d) => path.isAbsolute(d)), [name]);
 
+// An app started from the Mac's Finder gets a bare PATH, without the folders Homebrew and most installers use.
+const MAC_DIRS = ['/opt/homebrew/bin', '/usr/local/bin'];
+
 // The shipped copy in engines/bin first, then PATH, then `extraDirs`. `names` lists the spellings to try, best first.
-const findProgram = (names, extraDirs = []) => firstIn(engineRoots().map((r) => path.join(r, 'bin')), names)
+const findProgram = (names, extraDirs = [], platform = process.platform) => firstIn(engineRoots().map((r) => path.join(r, 'bin')), names)
   || names.map(where).find(Boolean)
-  || firstIn(extraDirs, names);
+  || firstIn(platform === 'darwin' ? [...MAC_DIRS, ...extraDirs] : extraDirs, names);
 
 module.exports = { where, findProgram, isProgram };

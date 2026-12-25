@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Nothing leaves the machine: the window and --headless run under strace, with a document that asks for things from the internet,
 // and no process of theirs may open a connection or send a packet (DNS included) to anything but this machine. Needs strace.
+// The Mac has no strace: there they run in a sandbox (sandbox-exec) that refuses everything outbound but this machine, and must
+// still work. That shows nothing is needed from the network; what was attempted is only listed, from the system log.
 //   xvfb-run -a electron --no-sandbox test/integration/conversion/offline.test.js
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { expect } = require('../../support/expect');
 const finish = require('../../support/finish');
 const tmp = require('../../support/tmp');
@@ -22,6 +24,16 @@ const HTML = `<!DOCTYPE html><html><head><link rel="preconnect" href="https://pr
 // strace's lines for an internet address that is not this machine's own
 const outside = (log) => log.split('\n').filter((l) => /sin6?_port=/.test(l) && !/inet_addr\("127\.|"::1"/.test(l));
 
+const MAC = process.platform === 'darwin';
+// later rules win; DNS goes to mDNSResponder over a Unix socket
+const PROFILE = `(version 1)
+(allow default)
+(deny network-outbound (remote ip "*:*"))
+(allow network-outbound (remote ip "localhost:*"))
+(deny network-outbound (literal "/private/var/run/mDNSResponder"))`;
+// prints the error code of a connection to an address that is not this machine's
+const REACH = "require('net').connect(80, '93.184.216.34').on('connect', () => { console.log('connected'); process.exit(); }).on('error', (e) => { console.log(e.code); process.exit(); })";
+
 app.whenReady().then(async () => {
   const dir = tmp.dir('offline');
   const f = (n) => path.join(dir, n);
@@ -34,7 +46,9 @@ app.whenReady().then(async () => {
   // seconds: stop it after this long (the window stays open); otherwise it ends by itself
   const traced = (name, args, seconds) => new Promise((resolve) => {
     const log = f(`${name}.strace`);
-    const child = spawn('strace', ['-f', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', log, process.execPath, '--no-sandbox', ROOT, ...args], { env, detached: true });
+    const run = [process.execPath, '--no-sandbox', ROOT, ...args];
+    const [command, ...rest] = MAC ? ['sandbox-exec', '-p', PROFILE, ...run] : ['strace', '-f', '-e', 'trace=connect,sendto,sendmsg,sendmmsg', '-o', log, ...run];
+    const child = spawn(command, rest, { env, detached: true });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.resume();
@@ -43,11 +57,16 @@ app.whenReady().then(async () => {
     child.on('close', (code, signal) => { clearTimeout(stop); resolve({ code, signal, out, log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '' }); });
   });
   const check = (name, run) => {
+    if (MAC) return;
     expect(`${name}: traced`, run.log.includes('connect('), run.error || `${run.log.length} bytes of trace`);
     const lines = outside(run.log);
     expect(`${name}: nothing reaches beyond this machine`, !lines.length, `${lines.length}: ${lines.slice(0, 3).join(' | ')}`);
   };
 
+  if (MAC) {
+    const probe = spawnSync('sandbox-exec', ['-p', PROFILE, process.execPath, '-e', REACH], { env: { ...env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', timeout: 30000 });
+    expect('the sandbox refuses an outside connection', probe.stdout.trim() === 'EPERM', `${probe.stdout.trim()} ${probe.stderr}`);
+  }
   const window = await traced('window', [f('page.html')], WINDOW_SECONDS);
   expect('the window stays open until stopped', window.signal === 'SIGKILL', `${window.code}`);
   check('window', window);
@@ -56,6 +75,10 @@ app.whenReady().then(async () => {
     const run = await traced(to, ['--headless', `--to=${to}`, `--out-dir=${f(to)}`, f('page.html'), f('note.md')]);
     expect(`--headless --to=${to} writes both`, run.code === 0 && run.out.split('\n').filter((l) => l.endsWith(`.${to}`)).length === 2, run.out);
     check(`--headless --to=${to}`, run);
+  }
+  if (MAC) {
+    const denied = spawnSync('log', ['show', '--last', '5m', '--style', 'compact', '--predicate', 'eventMessage CONTAINS "deny" AND eventMessage CONTAINS "network-outbound" AND eventMessage CONTAINS "Electron"'], { encoding: 'utf8', timeout: 60000 });
+    console.log(`  refused connections in the system log:\n${(denied.stdout || '').split('\n').slice(1, 20).join('\n')}`);
   }
   finish();
 });

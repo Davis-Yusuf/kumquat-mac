@@ -28,7 +28,11 @@ function optDirs() {
   try { return fs.readdirSync('/opt').filter((n) => n.startsWith('libreoffice')).sort().reverse().map((n) => path.join('/opt', n, 'program')); } catch { return []; }
 }
 
-function detect() {
+// Where the Mac app is; Homebrew's `soffice` is found by findProgram.
+const macDirs = (home = os.homedir()) => ['/Applications', path.join(home, 'Applications')].map((r) => path.join(r, 'LibreOffice.app/Contents/MacOS'));
+
+function detect(platform = process.platform) {
+  if (platform === 'darwin') return macDirs().map((d) => path.join(d, 'soffice')).find(isProgram) || findProgram(['soffice'], [], platform);
   const system = findProgram(['soffice'], ['/usr/lib/libreoffice/program', '/usr/lib64/libreoffice/program', ...optDirs()]);
   const flatpaks = ['/var/lib/flatpak', path.join(os.homedir(), '.local/share/flatpak')].map((r) => path.join(r, 'exports/bin', FLATPAK_ID));
   return system || [SNAP, ...flatpaks].find(isProgram) || null;
@@ -57,6 +61,7 @@ async function soffice(exe, slot, src, to, extra, work) {
 }
 
 module.exports = {
+  find: detect,
   name: 'libreoffice',
   detect: () => ({ soffice: detect() }),
   supports(from, to, engines) {

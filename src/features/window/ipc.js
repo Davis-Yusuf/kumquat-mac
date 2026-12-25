@@ -65,7 +65,7 @@ function registerIpc({ allowed, ipc = fromWindow(allowed), getWindow, conversion
       menuFromPackage = !!(await desktop().menuFromPackage());
       menuInstalled = !!(await desktop().menuInstalled());
     } catch (e) { log('menu state unknown:', e.message); }
-    return { engines: conversion.getEngines(), menuInstalled, menuFromPackage, outDir: savedDir(), version };
+    return { engines: conversion.getEngines(), menuInstalled, menuFromPackage, outDir: savedDir(), version, platform: process.platform };
   }
 
   const written = (file) => (produced.has(file) && fs.existsSync(file) ? file : null);

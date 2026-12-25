@@ -74,3 +74,11 @@ test('headless: a file already in the format asked for is skipped, not a failure
 test('--version is a command of its own', () => {
   assert.equal(require('../../../src/app/cli').parseArgs(['--version']).command, 'version');
 });
+
+test('the Mac: its own words for the menu, and Finder\'s -psn argument is dropped', () => {
+  const { usage, USAGE } = require('../../../src/app/cli');
+  assert.match(usage('darwin'), /Finder/);
+  assert.match(usage('linux'), /Dolphin right-click and app menu entries/);
+  assert.equal(USAGE, usage());
+  assert.deepStrictEqual(userArgs(['Kumquat', '-psn_0_12345', 'a.pdf'], true), ['a.pdf']);
+});

@@ -3,11 +3,13 @@
 const { BrowserWindow, Menu, nativeTheme, session } = require('electron');
 const { lockNavigation, blockNetwork } = require('#shared/electron/windows');
 const { noDictionaries } = require('#shared/electron/offline');
+const { menuTemplate } = require('./menu');
 
 const background = () => (nativeTheme.shouldUseDarkColors ? '#202326' : '#eff0f1');
 
 function createWindow({ page, preload, icon, width = 900, height = 660, show = true }) {
-  Menu.setApplicationMenu(null);
+  const menu = menuTemplate();
+  Menu.setApplicationMenu(menu && Menu.buildFromTemplate(menu));
   const ses = session.fromPartition('kumquat-window');
   blockNetwork(ses);
   noDictionaries(ses);

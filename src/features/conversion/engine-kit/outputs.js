@@ -3,11 +3,12 @@
 const fs = require('fs');
 const path = require('path');
 const { currentContext } = require('./context');
+const { foldName } = require('#shared/node/fs');
 
 // Names chosen by conversions that are still running. Two conversions that start together find neither file on disk yet, so
 // without this they pick the same name and the second overwrites the first.
 const reserved = new Set();
-const key = (p) => path.resolve(p);
+const key = (p) => foldName(path.resolve(p));
 
 // Whether anything is there, a link that points nowhere included: writing to one would write to wherever it points.
 const onDisk = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };

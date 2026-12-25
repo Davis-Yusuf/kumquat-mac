@@ -5,6 +5,9 @@ const { run } = require('./run');
 const { CancelledError, PasswordError } = require('./context');
 const { parsePercent } = require('#shared/node/process');
 
+// The Mac does not always have a C.UTF-8 locale.
+const LOCALE = process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8';
+
 // password: a Buffer. report(0..1) gets the "42%" 7-Zip prints while it works (-bsp1 sends that to stdout). onLine(line) gets every line.
 async function sevenZip(exe, args, { report, password, onLine: also, timeout = 3600000, ...opts } = {}) {
   let asked = false;
@@ -16,7 +19,7 @@ async function sevenZip(exe, args, { report, password, onLine: also, timeout = 3
     if (p !== undefined) report(p);
   };
   try {
-    return await run(exe, ['-bsp1', '-y', ...args], { timeout, input, onLine, env: { LC_ALL: 'C.UTF-8' }, ...opts });
+    return await run(exe, ['-bsp1', '-y', ...args], { timeout, input, onLine, env: { LC_ALL: LOCALE }, ...opts });
   } catch (e) {
     if (e instanceof CancelledError) throw e;
     if (asked && !password) throw new PasswordError('needed');

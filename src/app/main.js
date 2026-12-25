@@ -4,6 +4,7 @@
 const path = require('path');
 const { app, dialog, session, shell, utilityProcess } = require('electron');
 const { USAGE, userArgs, parseArgs, runHeadless } = require('./cli');
+const { openFileBatcher } = require('./open-files');
 const { goOffline, noDictionaries } = require('../shared/electron/offline');
 
 const APP_ROOT = path.join(__dirname, '..', '..');
@@ -110,6 +111,7 @@ function windowed() {
   async function askToQuit() {
     if (asking) return;
     asking = true;
+    win?.show();                 // Cmd+Q also reaches a window that is hidden (Cmd+H)
     const options = {
       type: 'question', title: 'Kumquat', message: 'Stop converting and quit?', detail: 'Unfinished files are removed. Finished files are kept.',
       buttons: ['Keep converting', 'Stop and quit'], defaultId: 0, cancelId: 0, noLink: true,
@@ -128,14 +130,35 @@ function windowed() {
     askToQuit().catch((error) => log('quit question failed:', error.message));
   };
 
+  const showWindow = () => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  };
+  const openWindow = () => {
+    win = createWindow({ page: PAGE, preload: PRELOAD, icon: path.join(APP_ROOT, 'assets', 'icon.png') });
+    win.on('close', guard);
+    win.on('closed', () => { win = null; ready = false; });
+    win.webContents.on('did-finish-load', () => {
+      ready = true;
+      for (const batch of waiting.splice(0)) send('files:add', batch);
+    });
+  };
+
   app.on('second-instance', (_e, _argv, _cwd, data) => {
-    if (win && !win.isDestroyed()) {
-      if (win.isMinimized()) win.restore();
-      win.show();
-      win.focus();
-    }
+    showWindow();
     addFiles(data?.files, data?.to);
   });
+  // The Mac only. Registered before the app is ready, or the file that started the app is missed.
+  app.on('open-file', openFileBatcher((files) => {
+    // From source, the Mac may also report the app folder named on the command line.
+    // While starting, it may also report the files named on the command line, which are added already.
+    const extra = files.filter((f) => (app.isPackaged || path.resolve(f) !== APP_ROOT) && (ready || !cli.files.includes(f)));
+    addFiles(extra, null);
+    if (app.isReady() && !win && !quitting) openWindow();
+    showWindow();
+  }));
   app.on('before-quit', guard);
   app.on('will-quit', () => converter.stop());
   app.on('window-all-closed', () => app.quit());
@@ -145,13 +168,7 @@ function windowed() {
     log(`--- started v${app.getVersion()}`);
     conversion.detectEngines();
     addFiles(cli.files, cli.to);
-    win = createWindow({ page: PAGE, preload: PRELOAD, icon: path.join(APP_ROOT, 'assets', 'icon.png') });
-    win.on('close', guard);
-    win.on('closed', () => { win = null; });
-    win.webContents.on('did-finish-load', () => {
-      ready = true;
-      for (const batch of waiting.splice(0)) send('files:add', batch);
-    });
+    openWindow();
   }).catch((e) => {
     log('start failed:', e.stack);
     finish(1, `Kumquat could not start: ${e.message}\n`, process.stderr);
@@ -161,6 +178,9 @@ function windowed() {
 const failed = (e) => finish(1, `${e.message}\n`, process.stderr);
 
 // Everything but the window works without a display, so over SSH or from a script too. (Chromium reads --headless itself.)
+// Only the window has a place in the Mac's Dock. (app.dock is there on the Mac alone.)
+if (cli.command !== 'window') app.dock?.hide();
+
 if (cli.command === 'headless') {
   app.disableHardwareAcceleration();
   app.on('window-all-closed', () => { /* printing opens and closes a hidden window: keep running */ });

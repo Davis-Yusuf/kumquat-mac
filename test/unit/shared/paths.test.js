@@ -3,9 +3,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const paths = require('../../../src/shared/node/paths');
 const { where, findProgram } = require('../../../src/shared/node/which');
+const { foldName } = require('../../../src/shared/node/fs');
 const tmp = require('../../support/tmp');
 
 test('the app root, the Python scripts and an asar path', () => {
@@ -40,4 +42,20 @@ test('a program is an executable file, on an absolute PATH entry', () => {
     assert.equal(findProgram(['kq-tool'], [dir]), path.join(dir, 'kq-tool'));
     assert.equal(findProgram(['kq-none'], [dir]), null);
   } finally { process.env.PATH = saved; }
+});
+
+test('the Mac keeps its cache in Library/Caches, unless XDG_CACHE_HOME is set', () => {
+  const saved = process.env.XDG_CACHE_HOME;
+  delete process.env.XDG_CACHE_HOME;
+  try {
+    assert.equal(paths.cacheDir('darwin'), path.join(os.homedir(), 'Library/Caches/kumquat'));
+    assert.equal(paths.cacheDir('linux'), path.join(os.homedir(), '.cache/kumquat'));
+    process.env.XDG_CACHE_HOME = '/tmp/c';
+    assert.equal(paths.cacheDir('darwin'), '/tmp/c/kumquat');
+  } finally { if (saved === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = saved; }
+});
+
+test('names are compared without case or accent form on the Mac only', () => {
+  assert.equal(foldName('R\u00e9sum\u00e9', 'darwin'), foldName('re\u0301SUME\u0301', 'darwin'));
+  assert.notEqual(foldName('A', 'linux'), foldName('a', 'linux'));
 });

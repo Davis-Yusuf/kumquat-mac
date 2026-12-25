@@ -8,6 +8,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tempPath = (ext, root = os.tmpdir()) => path.join(root, `kumquat-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`);
 
+// A name as the file system compares it. The Mac's ignores case and how accents are composed; Linux's compares bytes.
+const foldName = (name, platform = process.platform) => (platform === 'darwin' ? name.normalize('NFD').toUpperCase().toLowerCase() : name);
+
 // Runs fn(file) with a fresh temp file path and deletes the file afterwards, whether or not fn created it or threw.
 async function withTempFile(ext, fn) {
   const file = tempPath(ext);
@@ -31,4 +34,4 @@ function readText(file) {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
 }
 
-module.exports = { sleep, withTempFile, withTempDir, readText };
+module.exports = { sleep, foldName, withTempFile, withTempDir, readText };

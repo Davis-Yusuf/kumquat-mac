@@ -33,3 +33,13 @@ test('a Flatpak build is run through flatpak with a folder under the cache', asy
     if (saved.XDG_CACHE_HOME === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = saved.XDG_CACHE_HOME;
   }
 });
+
+test('on the Mac the app is looked for in both Applications folders, then soffice; never a Snap or Flatpak', (t) => {
+  const seen = [];
+  t.mock.method(fs, 'accessSync', (file) => { seen.push(file); if (file !== '/opt/homebrew/bin/soffice') throw new Error('no'); });
+  t.mock.method(fs, 'statSync', () => ({ isFile: () => true }));
+  assert.equal(libreoffice.find('darwin'), '/opt/homebrew/bin/soffice');
+  assert.equal(seen[0], '/Applications/LibreOffice.app/Contents/MacOS/soffice');
+  assert.ok(seen[1].endsWith('/Applications/LibreOffice.app/Contents/MacOS/soffice'));
+  assert.ok(!seen.some((f) => /snap|flatpak/.test(f)));
+});

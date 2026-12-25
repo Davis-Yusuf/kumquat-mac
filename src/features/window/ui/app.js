@@ -239,6 +239,12 @@ function render() {
   if (focused && document.activeElement?.getAttribute('data-key') !== focused) document.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 }
 
+/* ---------- the Mac's words ---------- */
+
+const onMac = () => state.platform === 'darwin';
+const MAC_INSTALL = 'Install LibreOffice from libreoffice.org, or with';
+const MAC_COMMAND = 'brew install --cask libreoffice';
+
 /* ---------- header, bottom bar ---------- */
 
 const OFFICE_GROUPS = new Set(['doc', 'sheet', 'slide']);
@@ -254,7 +260,10 @@ function renderChrome() {
 
   const office = !state.engines.soffice && list.some((f) => OFFICE_GROUPS.has(f.group));
   $('office-banner').hidden = !office;
-  if (office) $('office-banner').textContent = 'LibreOffice is not installed, so some formats are missing for office files. Install it from Discover, then start Kumquat again. Details are in Settings.';
+  if (office) {
+    const how = onMac() ? `${MAC_INSTALL} \`${MAC_COMMAND}\`` : 'Install it from Discover';
+    $('office-banner').textContent = `LibreOffice is not installed, so some formats are missing for office files. ${how}, then start Kumquat again. Details are in Settings.`;
+  }
 
   const ready = list.filter(isReady);
   const convert = $('convert');
@@ -418,6 +427,10 @@ const ENGINES = [
 ];
 
 function renderSettings() {
+  if (onMac()) {
+    $('menu-choice').querySelector('span').textContent = 'Show “Convert with Kumquat” actions in Finder’s right-click menu (under Quick Actions or Services)';
+    $('menu-package').textContent = '“Convert with Kumquat” is in Finder’s right-click menu (under Quick Actions or Services). Installed with the package.';
+  }
   $('menu-toggle').checked = state.menuInstalled;
   $('menu-choice').hidden = state.menuFromPackage;
   $('menu-package').hidden = !state.menuFromPackage;
@@ -427,10 +440,13 @@ function renderSettings() {
   const help = $('office-help');
   help.hidden = !!state.engines.soffice;
   if (!state.engines.soffice) {
+    const how = onMac()
+      ? [h('p', { text: MAC_INSTALL }), h('code', { text: MAC_COMMAND })]
+      : [h('p', { text: 'Install “LibreOffice” from Discover, or with one of these commands:' }),
+        h('code', { text: 'sudo apt install libreoffice' }), h('code', { text: 'sudo dnf install libreoffice' }), h('code', { text: 'sudo pacman -S libreoffice-fresh' })];
     help.replaceChildren(
       h('p', { text: 'Without LibreOffice, Office files cannot be made into PDF with their layout kept, older formats (DOC, XLS, PPT) cannot be read or saved properly, and presentations cannot be converted.' }),
-      h('p', { text: 'Install “LibreOffice” from Discover, or with one of these commands:' }),
-      h('code', { text: 'sudo apt install libreoffice' }), h('code', { text: 'sudo dnf install libreoffice' }), h('code', { text: 'sudo pacman -S libreoffice-fresh' }));
+      ...how);
   }
   $('version').textContent = `Kumquat ${state.version}`;
 }
@@ -467,8 +483,9 @@ $('menu-toggle').addEventListener('change', async () => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && settingsOpen()) { toggleSettings(false); $('settings-button').focus(); }
-  if (!e.ctrlKey || e.altKey) return;
+  if (!(onMac() ? e.metaKey : e.ctrlKey) || e.altKey) return;
   const key = e.key.toLowerCase();
+  if (onMac() && key !== 'o') return;       // Cmd+Q and Cmd+W are the menu's
   if (key === 'o') { e.preventDefault(); pickAndAdd(e.shiftKey ? api.pickFolder : api.pickFiles)(); }
   if (key === 'q' || key === 'w') { e.preventDefault(); window.close(); }
 });

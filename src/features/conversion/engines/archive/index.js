@@ -13,7 +13,7 @@ const { currentContext, PasswordError } = require('../../engine-kit/context');
 const { sevenZip: runSevenZip } = require('../../engine-kit/seven-zip');
 const { scaled } = require('../../engine-kit/progress');
 const { uniquePath } = require('../../engine-kit/outputs');
-const { withTempDir, withTempFile } = require('#shared/node/fs');
+const { withTempDir, withTempFile, foldName } = require('#shared/node/fs');
 const { findProgram } = require('#shared/node/which');
 
 const FROM = new Set(['zip', '7z', 'tar', 'gz', 'rar']);
@@ -43,11 +43,13 @@ async function assertListingFits(list, count) {
   assertFits(...count());
 }
 
-// Whether an entry lies under one that is a link: unpacking it could write through the link to anywhere.
-function throughLink(names, links) {
+// Whether an entry lies under one that is a link: unpacking it could write through the link to anywhere. Names are compared as
+// the file system would (on the Mac "LNK/x" goes through a link called "lnk").
+function throughLink(names, links, platform = process.platform) {
   if (!links.size) return false;
+  const folded = new Set([...links].map((l) => foldName(String(l), platform)));
   return names.some((name) => {
-    for (let at = name.indexOf('/'); at > 0; at = name.indexOf('/', at + 1)) if (links.has(name.slice(0, at))) return true;
+    for (let at = name.indexOf('/'); at > 0; at = name.indexOf('/', at + 1)) if (folded.has(foldName(name.slice(0, at), platform))) return true;
     return false;
   });
 }
@@ -84,6 +86,20 @@ function budget() {
 }
 
 const detect = () => findProgram(['7zz', '7z', '7za']);
+
+// On a disk that ignores case, "a.txt" and "A.txt" from one archive are the same file: the second is renamed, not written over the first.
+const KEEP_BOTH = process.platform === 'darwin' ? ['-aou'] : [];
+// What Finder leaves in a folder, or adds to a zip, that is none of the user's files. (-spd allows no wildcards, so "._*" stays.)
+const LEAVE_OUT = process.platform === 'darwin' ? ['-xr!.DS_Store'] : [];
+const FINDER_JUNK = new Set(['__MACOSX', '.DS_Store']);
+
+function dropFinderJunk(dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (FINDER_JUNK.has(entry.name)) fs.rmSync(full, { recursive: true, force: true });
+    else if (entry.isDirectory()) dropFinderJunk(full);
+  }
+}
 
 const sevenZip = (engines, args, opts) => runSevenZip(engines.sevenZip, args, opts);
 
@@ -134,7 +150,7 @@ async function extractRar(src, dest, engines, report) {
   const unsupported = (e) => { throw e instanceof PasswordError || encrypted ? new PasswordError('unsupported') : e; };
   await checkListing(engines, src, () => { encrypted = true; }).catch(unsupported);
   if (encrypted) throw new PasswordError('unsupported');
-  await sevenZip(engines, ['x', `-o${dest}`, '--', src], { report }).catch(unsupported);
+  await sevenZip(engines, ['x', ...KEEP_BOTH, `-o${dest}`, '--', src], { report }).catch(unsupported);
 }
 
 async function extract(src, from, dest, engines, report) {
@@ -147,20 +163,21 @@ async function extract(src, from, dest, engines, report) {
     await withTempFile('tar', async (tar) => {
       await pipeline(watched(src, scaled(report, 0, 0.5)), zlib.createGunzip(), budget(), fs.createWriteStream(tar));
       await checkListing(engines, tar);
-      await sevenZip(engines, ['x', `-o${dest}`, '--', tar], { report: scaled(report, 0.5, 0.5) });
+      await sevenZip(engines, ['x', ...KEEP_BOTH, `-o${dest}`, '--', tar], { report: scaled(report, 0.5, 0.5) });
     });
   } else {
     await checkListing(engines, src);
-    await sevenZip(engines, ['x', `-o${dest}`, '--', src], { report, password: currentContext()?.password });   // zip, 7z, tar
+    await sevenZip(engines, ['x', ...KEEP_BOTH, `-o${dest}`, '--', src], { report, password: currentContext()?.password });   // zip, 7z, tar
   }
   assertContained(dest);
+  if (process.platform === 'darwin') dropFinderJunk(dest);
 }
 
 // Names that a command line could mistake for an option ("-x") or a 7-Zip list file ("@x").
 const safeName = (n) => (/^[-@]/.test(n) ? './' + n : n);
 
 // Symbolic links are stored as links, so nothing outside the folder is read, and * or ? in a name is not a wildcard.
-const AS_NAMED = ['-snl', '-spd'];
+const AS_NAMED = ['-snl', '-spd', ...LEAVE_OUT];
 
 // Put `names` (relative to cwd) into the archive `out`.
 async function archive(names, to, out, cwd, engines, report) {
@@ -221,6 +238,7 @@ module.exports = {
   detect: () => ({ sevenZip: detect() }),
   supports: (from, to, engines) => !!engines.sevenZip && from !== to
     && ((FROM.has(from) && (TO.has(to) || to === 'folder')) || (from === 'folder' && TO.has(to))),
+  throughLink,
   async run({ src, from, to, dir, base, engines, onProgress }) {
     if (to === 'folder') return [await extractToFolder(src, from, dir, base, engines, onProgress)];
     if (from === 'folder') return [await packFolder(src, to, dir, base, engines, onProgress)];

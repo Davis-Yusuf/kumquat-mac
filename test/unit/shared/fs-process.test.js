@@ -4,12 +4,14 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { sleep, withTempFile, withTempDir, readText } = require('../../../src/shared/node/fs');
 const { runCapture, lastMeaningfulLine, parsePercent, killAll, onHelpers } = require('../../../src/shared/node/process');
 const tmp = require('../../support/tmp');
 
 const node = (code, opts) => [process.execPath, ['-e', code], opts];
-const alive = (pid) => { try { return !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8')); } catch { return false; } };
+// a zombie is dead; `ps` says so on Linux and on the Mac alike
+const alive = (pid) => { const ps = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }); return ps.status === 0 && !ps.stdout.trim().startsWith('Z'); };
 // A shell that starts a child of its own and writes the child's pid to `file`; `trap` makes both ignore SIGTERM.
 const family = (file, trap) => ['/bin/sh', ['-c', `${trap ? "trap '' TERM; " : ''}sleep 30 & echo $! > '${file}'; wait`]];
 const pidIn = async (file) => { for (;;) { if (fs.existsSync(file) && fs.readFileSync(file, 'utf8').endsWith('\n')) return Number(fs.readFileSync(file, 'utf8')); await sleep(20); } };

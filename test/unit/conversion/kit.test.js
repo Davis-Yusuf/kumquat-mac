@@ -31,7 +31,7 @@ test('the time limit of a helper grows with the file and stops at four hours', (
   assert.equal(timeoutFor(file('huge.pdf', 60000 * 2000)), 4 * 3600 * 1000);
 });
 
-test('uniquePath never overwrites, never takes a dangling link, and tells upper and lower case apart', () => {
+test('uniquePath never overwrites, never takes a dangling link, and follows the file system about upper and lower case', () => {
   const dir = tmp.dir('kit');
   assert.throws(() => assertProduced(path.join(dir, 'missing.docx'), 'PDF engine'), /PDF engine produced no output/);
   fs.writeFileSync(path.join(dir, 'a.pdf'), 'x');
@@ -41,7 +41,9 @@ test('uniquePath never overwrites, never takes a dangling link, and tells upper 
     assert.equal(currentContext(), ctx);
     assert.equal(uniquePath(dir, 'a', 'pdf'), path.join(dir, 'a (1).pdf'));
     assert.equal(uniquePath(dir, 'b', 'pdf'), path.join(dir, 'b (1).pdf'));
-    assert.equal(uniquePath(dir, 'A', 'pdf'), path.join(dir, 'A.pdf'));
+    // on the Mac's usual disk a.pdf is also A.pdf, and "a (1).pdf" is already chosen
+    const insensitive = fs.existsSync(path.join(dir, 'A.pdf'));
+    assert.equal(uniquePath(dir, 'A', 'pdf'), path.join(dir, insensitive ? 'A (2).pdf' : 'A.pdf'));
   });
   releaseOutputs(ctx.outputs);
 });

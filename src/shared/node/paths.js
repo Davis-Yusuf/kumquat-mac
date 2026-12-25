@@ -15,9 +15,10 @@ const scriptPath = (name) => inApp('python', name);
 // The shipped helpers: <resources>/engines in the packaged app, vendor/engines when run from source.
 const engineRoots = () => [process.resourcesPath && path.join(process.resourcesPath, 'engines'), inApp('vendor', 'engines')].filter(Boolean);
 
-const cacheDir = () => {
+const cacheDir = (platform = process.platform) => {
   const xdg = process.env.XDG_CACHE_HOME;
-  return path.join(xdg && path.isAbsolute(xdg) ? xdg : path.join(os.homedir(), '.cache'), 'kumquat');
+  const usual = platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Caches') : path.join(os.homedir(), '.cache');
+  return path.join(xdg && path.isAbsolute(xdg) ? xdg : usual, 'kumquat');
 };
 
 // The private LibreOffice profile in slot 1 to 3, as the file URL that soffice's -env:UserInstallation takes.

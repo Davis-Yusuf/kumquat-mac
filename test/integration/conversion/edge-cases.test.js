@@ -207,11 +207,13 @@ app.whenReady().then(async () => {
     expect('the job ends as cancelled', events.at(-1).state === 'cancelled', events.at(-1).state);
   }
 
-  console.log('Linux file names: a leading dash or at sign, a colon, a backslash, wildcards, upper and lower case');
+  console.log('odd file names: a leading dash or at sign, a colon, a backslash, wildcards, upper and lower case');
   {
     const here = f('linux names');
     fs.mkdirSync(here);
-    for (const name of ['-dash.txt', '@list.txt', 'a: note.txt', 'back\\slash.txt', 'star*?.txt', 'Case.txt', 'case.txt']) {
+    // the Mac's usual disk has one file for both spellings
+    const cases = process.platform === 'darwin' ? ['Case.txt'] : ['Case.txt', 'case.txt'];
+    for (const name of ['-dash.txt', '@list.txt', 'a: note.txt', 'back\\slash.txt', 'star*?.txt', ...cases]) {
       fs.writeFileSync(path.join(here, name), `words of ${name}\n`);
       try {
         const [out] = await within(60000, convert.convertFile(path.join(here, name), 'html'));
