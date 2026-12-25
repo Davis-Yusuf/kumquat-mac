@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+name: Mac edge
+on:
+  push:
+    branches: [check-edge]
+permissions:
+  contents: write     # a draft release cannot be read with less
+jobs:
+  edge:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the built app
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download build-2 --pattern '*.zip' --dir /tmp/kq
+          ditto -x -k /tmp/kq/*.zip /Applications
+      - run: brew install --cask libreoffice
+      - run: test/mac/edge.sh
